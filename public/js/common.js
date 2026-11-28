@@ -146,9 +146,9 @@ function safeNext(raw) {
   }
 }
 
-// ลิงก์ไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าปัจจุบัน
-const loginHref = (page = 'login.html') =>
-  memberSite.remote ? memberSite.url(page) : `${page}?next=${encodeURIComponent(location.pathname + location.search)}`;
+// ลิงก์ไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าปัจจุบัน (หรือ next ที่ระบุ — ต้องเป็น path ภายในเว็บ)
+const loginHref = (page = 'login.html', next = location.pathname + location.search) =>
+  memberSite.remote ? memberSite.url(page) : `${page}?next=${encodeURIComponent(next)}`;
 
 // เก็บออเดอร์ของลูกค้าไว้ในเครื่อง เพื่อกลับมาดูสถานะได้
 const myOrders = {

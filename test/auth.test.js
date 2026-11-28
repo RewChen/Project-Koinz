@@ -7,55 +7,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { ROOT, BASE_ENV, PG_ADMIN_URL, createTestDatabase, startServer, fakeServer, waitFor, mlOrder } = require('./helpers');
+const { ROOT, BASE_ENV, PG_ADMIN_URL, createTestDatabase, startServer, fakeServer, waitFor, mlOrder,
+  GOOD_PW, newEmail, browser, member } = require('./helpers');
 const password = require('../src/auth/password');
 
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const GOOD_PW = 'Coins-and-dragons-77';
-const BAD_LOGIN = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ตรวจแล้วลองใหม่อีกครั้ง';
-const LOCKED = 'ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่ หรือกด "ลืมรหัสผ่าน?"';
-let seq = 0;
-const newEmail = () => `member${Date.now().toString(36)}${seq++}@example.com`;
-
-// เบราว์เซอร์จำลอง: เก็บ cookie koinz_sid และส่ง Origin ของเว็บตัวเองทุกครั้ง
-function browser(s) {
-  const jar = {};
-  async function call(method, url, body, headers = {}) {
-    const cookie = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
-    const res = await fetch(s.base + url, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(method === 'GET' ? {} : { origin: s.base }),
-        ...(cookie ? { cookie } : {}),
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const setCookies = res.headers.getSetCookie();
-    for (const c of setCookies) {
-      const [pair] = c.split(';');
-      const i = pair.indexOf('=');
-      const k = pair.slice(0, i);
-      const v = pair.slice(i + 1);
-      if (/Max-Age=0/i.test(c) || !v) delete jar[k];
-      else jar[k] = v;
-    }
-    const text = await res.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch { /* ไม่ใช่ JSON */ }
-    return { status: res.status, headers: res.headers, setCookies, text, body: json };
-  }
-  return {
-    jar,
-    get: (url, headers) => call('GET', url, undefined, headers),
-    post: (url, body = {}, headers) => call('POST', url, body, headers),
-    signup: (email, pw = GOOD_PW, extra = {}) =>
-      call('POST', '/api/auth/signup', { email, password: pw, acceptTerms: true, ...extra }),
-    login: (email, pw = GOOD_PW) => call('POST', '/api/auth/login', { email, password: pw }),
-  };
+// ออเดอร์ guest ที่สร้างไว้ก่อนบังคับล็อกอิน: สั่งด้วยสมาชิกแล้วล้าง userId ออก (ให้เหมือนข้อมูลเก่า)
+async function legacyOrder(s, body = mlOrder()) {
+  const r = await s.buy(body);
+  assert.equal(r.status, 201, r.text);
+  await s.mutate('orders', {
+    json: (list) => { delete list.find((o) => o.id === r.body.id).userId; },
+    sql: 'UPDATE orders SET user_id = NULL WHERE id = $1',
+    params: [r.body.id],
+  });
+  return r.body;
 }
 
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const BAD_LOGIN = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ตรวจแล้วลองใหม่อีกครั้ง';
+const LOCKED = 'ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่ หรือกด "ลืมรหัสผ่าน?"';
 // ---------------------------------------------------------------------------
 describe('Auth Phase 1 — รหัสผ่าน (scrypt + นโยบาย)', () => {
   test('hash รหัสเดียวกัน 2 ครั้งได้ค่าต่างกัน และ verify ผ่านทั้งคู่ / รหัสผิดไม่ผ่าน', async () => {
@@ -332,13 +302,23 @@ describe('Auth Phase 1 — กัน CSRF / คำขอข้ามเว็บ
     assert.equal((await fetch(s.base + '/api/me')).status, 401);
   });
 
-  test('route เดิมของร้าน (สั่งซื้อแบบ guest) ไม่โดนชั้นนี้', async () => {
-    const r = await fetch(s.base + '/api/orders', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ gameSlug: 'mobile-legends', packageId: 'mobile-legends-3', playerInputs: { uid: '123456789', zone: '1234' } }),
+  test('สั่งออเดอร์: guest → 401 ไม่สร้างออเดอร์ / ไม่มี Origin หรือข้ามเว็บ → 403', async () => {
+    const before = ((await s.readData('orders')) || []).length;
+    const guest = await browser(s).post('/api/orders', mlOrder());
+    assert.equal(guest.status, 401);
+    assert.equal(guest.body.error, 'กรุณาเข้าสู่ระบบก่อนสั่งซื้อ');
+    const noOrigin = await fetch(s.base + '/api/orders', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(mlOrder()),
     });
-    assert.equal(r.status, 201);
+    assert.equal(noOrigin.status, 403);
+    const a = await member(s);
+    const cross = await fetch(s.base + '/api/orders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example', cookie: `koinz_sid=${a.jar.koinz_sid}` },
+      body: JSON.stringify(mlOrder()),
+    });
+    assert.equal(cross.status, 403);
+    assert.equal(((await s.readData('orders')) || []).length, before);
   });
 });
 
@@ -429,13 +409,6 @@ async function nextResetToken(s, before) {
   const t = await waitFor(() => (resetTokens(s).length > before ? resetTokens(s).at(-1) : null), 3000, 20);
   assert.ok(t, 'ไม่พบลิงก์ตั้งรหัสใหม่ใน log');
   return t;
-}
-async function member(s, email = newEmail(), pw = GOOD_PW) {
-  const b = browser(s);
-  const r = await b.signup(email, pw);
-  assert.equal(r.status, 201, r.text);
-  b.email = email;
-  return b;
 }
 const del = (s, url, b, origin = s.base) =>
   fetch(s.base + url, { method: 'DELETE', headers: { origin, cookie: `koinz_sid=${b.jar.koinz_sid}` } });
@@ -619,7 +592,7 @@ describe('Auth Phase 2 — บัญชีของฉัน', () => {
     const r = await a.post('/api/orders', mlOrder());
     assert.equal(r.status, 201, r.text);
     const guest = await browser(s).post('/api/orders', mlOrder({ playerInputs: { uid: '555555555', zone: '5555' } }));
-    assert.equal(guest.status, 201);
+    assert.equal(guest.status, 401);
 
     const orders = await a.get('/api/me/orders');
     assert.equal(orders.status, 200);
@@ -632,7 +605,6 @@ describe('Auth Phase 2 — บัญชีของฉัน', () => {
 
     const all = await s.readData('orders');
     assert.ok(all.find((x) => x.id === r.body.id).userId);
-    assert.ok(!all.find((x) => x.id === guest.body.id).userId);
     // หน้าออเดอร์แบบ token ไม่เปิดเผย userId
     const pub = await browser(s).get(`/api/orders/${r.body.id}?t=${r.body.token}`);
     assert.equal(pub.status, 200);
@@ -656,10 +628,9 @@ describe('Auth Phase 2 — บัญชีของฉัน', () => {
   });
 
   test('claim: token ถูก → ผูก / token ผิด หรือมีเจ้าของแล้ว → ไม่ผูก', async () => {
-    const guest = browser(s);
-    const o1 = (await guest.post('/api/orders', mlOrder())).body;
-    const o2 = (await guest.post('/api/orders', mlOrder())).body;
-    const o3 = (await guest.post('/api/orders', mlOrder())).body;
+    const o1 = await legacyOrder(s);
+    const o2 = await legacyOrder(s);
+    const o3 = await legacyOrder(s);
     const a = await member(s);
     const b = await member(s);
 
@@ -682,6 +653,20 @@ describe('Auth Phase 2 — บัญชีของฉัน', () => {
     assert.deepEqual((await a.post('/api/me/orders/claim', [{ id: o1.id, token: o1.token }])).body.claimed, []);
     assert.equal((await a.post('/api/me/orders/claim', { orders: 'x' })).status, 400);
     assert.ok((await s.readData('audit')).some((x) => x.action === 'member_claim' && x.orderId === o1.id));
+  });
+
+  test('idempotencyKey ของสมาชิกคนอื่น → 409 ไม่คืน id/token ของเขา / ของตัวเอง → ออเดอร์เดิม', async () => {
+    const a = await member(s);
+    const b = await member(s);
+    const key = 'shared-key-' + Date.now();
+    const first = await a.post('/api/orders', mlOrder({ idempotencyKey: key }));
+    assert.equal(first.status, 201, first.text);
+    const again = await a.post('/api/orders', mlOrder({ idempotencyKey: key }));
+    assert.equal(again.status, 200);
+    assert.equal(again.body.id, first.body.id);
+    const other = await b.post('/api/orders', mlOrder({ idempotencyKey: key }));
+    assert.equal(other.status, 409);
+    assert.ok(!other.text.includes(first.body.id) && !other.text.includes(first.body.token));
   });
 
   test('IDOR: /api/me/* เห็นเฉพาะของตัวเอง', async () => {
@@ -867,8 +852,8 @@ describe('Auth Phase 3 — API ที่หน้าเว็บสมาชิ�
     assert.equal((await browser(s).get(`/api/orders/${o.id}`)).status, 404);
     // token ผิด + session เจ้าของ → ยังไม่ได้ (token ที่ส่งมาต้องถูก)
     assert.equal((await a.get(`/api/orders/${o.id}?t=wrong`)).status, 404);
-    // ออเดอร์ guest เปิดด้วย session ใครก็ไม่ได้
-    const g = (await browser(s).post('/api/orders', mlOrder())).body;
+    // ออเดอร์ guest (เก่า) เปิดด้วย session ใครก็ไม่ได้ แต่ลิงก์ token ยังใช้ได้
+    const g = await legacyOrder(s);
     assert.equal((await a.get(`/api/orders/${g.id}`)).status, 404);
     assert.equal((await a.get(`/api/orders/${g.id}?t=${g.token}`)).status, 200);
   });
@@ -908,8 +893,8 @@ describe('Auth Phase 3 — API ที่หน้าเว็บสมาชิ�
     assert.equal(ok.status, 200, ok.text);
     assert.equal((await a.get(`/api/orders/${o.id}`)).body.status, 'paid_pending_review');
 
-    // guest แจ้งโอนด้วย token โดยไม่มี Origin ได้เหมือนเดิม
-    const g = (await s.req('POST', '/api/orders', mlOrder())).body;
+    // ออเดอร์ guest (เก่า) แจ้งโอนด้วย token โดยไม่มี Origin ได้เหมือนเดิม
+    const g = await legacyOrder(s);
     assert.equal((await s.req('POST', `/api/orders/${g.id}/notify`, { t: g.token })).status, 200);
   });
 
@@ -1088,7 +1073,7 @@ describe('Auth Phase 4 — CSP / HSTS / no-store / log / XSS', () => {
       const r = await browser(s).signup(email);
       assert.equal(r.status, 400, email);
     }
-    const r = await browser(s).post('/api/orders', mlOrder({ playerInputs: { uid: '<img src=x>', zone: '1234' } }));
+    const r = await (await member(s)).post('/api/orders', mlOrder({ playerInputs: { uid: '<img src=x>', zone: '1234' } }));
     assert.equal(r.status, 400);
   });
 

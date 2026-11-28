@@ -98,16 +98,24 @@ function createApp() {
     }
   }));
 
-  // มี cookie สมาชิก → ผูกออเดอร์กับบัญชี + จำ UID (ไม่มีก็สั่งแบบ guest ได้เหมือนเดิม)
-  app.post('/api/orders', security.limits.createOrder, session.middleware, wrap(async (req, res) => {
+  // สั่งซื้อได้เฉพาะสมาชิกที่ล็อกอิน → ผูกออเดอร์กับบัญชี + จำ UID
+  // (ใช้ session cookie จึงต้องมาจากหน้าเว็บของร้านเท่านั้น — กัน CSRF แบบเดียวกับ /api/me/*)
+  app.post('/api/orders', security.limits.createOrder, security.sameOriginOnly, session.middleware, wrap(async (req, res) => {
+    if (!req.member) return fail(res, 401, 'กรุณาเข้าสู่ระบบก่อนสั่งซื้อ');
+    const userId = req.member.user.id;
     const body = req.body || {};
     const key = body.idempotencyKey;
     const hasKey = key !== undefined && key !== null && key !== '';
     if (hasKey && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(key))) {
       return fail(res, 400, 'รหัสคำสั่งซื้อ (idempotencyKey) ไม่ถูกต้อง');
     }
+    // key ซ้ำของคนอื่น → ห้ามคืน id/token ของออเดอร์นั้น
+    const keyTaken = () => fail(res, 409, 'รหัสคำสั่งซื้อนี้ถูกใช้แล้ว กรุณาโหลดหน้าใหม่แล้วสั่งอีกครั้ง');
     const existing = hasKey && (await orders.findByIdempotencyKey(key));
-    if (existing) return res.status(200).json({ id: existing.id, token: existing.token });
+    if (existing) {
+      if (existing.userId !== userId) return keyTaken();
+      return res.status(200).json({ id: existing.id, token: existing.token });
+    }
 
     const game = await catalog.findGame(body.gameSlug);
     if (!game) return fail(res, 400, 'ไม่พบเกมที่เลือก');
@@ -138,8 +146,9 @@ function createApp() {
       amount: pkg.price,
       expiresAt: new Date(Date.now() + config.orderTtlMinutes * 60000).toISOString(),
       idempotencyKey: hasKey ? key : null,
-      ...(req.member ? { userId: req.member.user.id } : {}),
+      userId,
     });
+    if (!created && order.userId !== userId) return keyTaken();
     if (created) await authRoutes.rememberPlayer(req, game, inputs);
     res.status(created ? 201 : 200).json({ id: order.id, token: order.token });
   }));

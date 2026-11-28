@@ -166,7 +166,67 @@ async function startServer(env = {}) {
     await pgRepo.pool.query(sql, params);
   }
 
-  return { base, req, readData, dumpAll, mutate, stop, dataDir, isPg: !!db, log: () => log };
+  const s = { base, req, readData, dumpAll, mutate, stop, dataDir, isPg: !!db, log: () => log };
+  // สั่งซื้อต้องล็อกอิน: buy() สมัครสมาชิกให้ 1 คนต่อเซิร์ฟเวอร์ (ครั้งแรกที่เรียก) แล้ว POST /api/orders ด้วย cookie นั้น
+  let buyer = null;
+  s.buy = async (body, headers) => {
+    buyer = buyer || member(s);
+    return (await buyer).post('/api/orders', body, headers);
+  };
+  return s;
+}
+
+// เบราว์เซอร์จำลอง: เก็บ cookie koinz_sid และส่ง Origin ของเว็บตัวเองทุกครั้ง
+// body เป็น string = ส่งตามนั้น (ใช้ทดสอบ JSON เสีย)
+const GOOD_PW = 'Coins-and-dragons-77';
+let seq = 0;
+const newEmail = () => `member${Date.now().toString(36)}${seq++}@example.com`;
+
+function browser(s) {
+  const jar = {};
+  async function call(method, url, body, headers = {}) {
+    const cookie = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(s.base + url, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(method === 'GET' ? {} : { origin: s.base }),
+        ...(cookie ? { cookie } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    const setCookies = res.headers.getSetCookie();
+    for (const c of setCookies) {
+      const [pair] = c.split(';');
+      const i = pair.indexOf('=');
+      const k = pair.slice(0, i);
+      const v = pair.slice(i + 1);
+      if (/Max-Age=0/i.test(c) || !v) delete jar[k];
+      else jar[k] = v;
+    }
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* ไม่ใช่ JSON */ }
+    return { status: res.status, headers: res.headers, setCookies, text, body: json };
+  }
+  return {
+    jar,
+    get: (url, headers) => call('GET', url, undefined, headers),
+    post: (url, body = {}, headers) => call('POST', url, body, headers),
+    signup: (email, pw = GOOD_PW, extra = {}) =>
+      call('POST', '/api/auth/signup', { email, password: pw, acceptTerms: true, ...extra }),
+    login: (email, pw = GOOD_PW) => call('POST', '/api/auth/login', { email, password: pw }),
+  };
+}
+
+// สมาชิกที่สมัครและล็อกอินแล้ว → browser พร้อม .email
+async function member(s, email = newEmail(), pw = GOOD_PW) {
+  const b = browser(s);
+  const r = await b.signup(email, pw);
+  if (r.status !== 201) throw new Error(`สมัครสมาชิกไม่สำเร็จ (${r.status}): ${r.text}`);
+  b.email = email;
+  return b;
 }
 
 // เปิด Express ปลอม (supplier / lookup / alert) → { url, close }
@@ -200,4 +260,5 @@ const mlOrder = (extra = {}) => ({
 
 module.exports = {
   ROOT, GAMES, ADMIN_PASSWORD, BASE_ENV, PG_ADMIN_URL, sleep, createTestDatabase, startServer, fakeServer, waitFor, mlOrder,
+  GOOD_PW, newEmail, browser, member,
 };
