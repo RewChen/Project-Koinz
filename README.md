@@ -388,7 +388,8 @@ Railway build จาก `Dockerfile` ตาม `railway.json` (ได้ stage `
 
 ## ขั้นต่อไป (Roadmap)
 
-- [ ] ระบบสมาชิก + กระเป๋าเงิน (เติมเครดิตเก็บไว้)
+- [x] ระบบสมาชิก: สมัคร / เข้าสู่ระบบ / ลืมรหัสผ่าน / บัญชีของฉัน (`AUTH_SPEC.md`)
+- [ ] กระเป๋าเงินสมาชิก (เติมเครดิตเก็บไว้)
 - [ ] ลูกค้าอัปโหลดสลิป + ตรวจสลิปอัตโนมัติ (ส่งผลเข้า webhook ชำระเงินที่มีอยู่)
 - [ ] เชื่อม payment gateway จริง (เช่น Omise / 2C2P / GB Prime Pay) เข้ากับ `/api/webhooks/payment`
 - [x] ย้ายฐานข้อมูลไป PostgreSQL + Docker Compose + nginx (`DOCKER_SETUP.md`)
