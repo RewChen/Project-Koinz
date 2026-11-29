@@ -850,4 +850,15 @@ a.contact-card:hover { color: var(--ink); background: var(--row-hi); }
 @media (max-width: 899px) {
   .chat-widget { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
   .chat-launch { min-height: 50px; padding: 0 15px; }
+
+  /* ในแถบหัว (chat-button.js ย้ายให้): ไอคอนกลม สีกลาง — แดงเก็บไว้ให้ action หลักของจอ */
+  header .chat-launch {
+    flex: none; width: 44px; min-height: 44px; padding: 0;
+    border-color: var(--line); background: var(--card); color: var(--ink);
+  }
+  header .chat-launch:hover { border-color: var(--ink); background: var(--card); color: var(--ink); }
+  header .chat-launch > span:not(.chat-launch-icon) { display: none; }
+  .top .navlinks { margin-left: auto; }
+  .o-top .order-ref { margin-left: auto; }
+  .o-top .chat-launch { margin-left: 8px; }
 }
