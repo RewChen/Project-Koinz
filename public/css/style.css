@@ -837,8 +837,14 @@ a.contact-card:hover { color: var(--ink); background: var(--row-hi); }
 .info-cta { margin-top: 26px; }
 .info-cta p { margin-top: 12px; text-align: center; font-size: 12px; color: var(--muted); }
 @media (min-width: 900px) {
-  .info-page { padding: 28px 0 64px; }
+  /* about / refund บนคอม: อยู่ในการ์ดของเลย์เอาต์เอกสาร — กล่องที่เคยขาวเปลี่ยนเป็น --paper (ขาวซ้อนขาวมองไม่เห็น) */
+  .info-page.doc-card { padding: 40px 48px; }
   .info-hero h1 { font-size: 36px; }
+  .info-section h2 { font-size: 20px; scroll-margin-top: 24px; }
+  .doc-card .steps-card, .doc-card .faq, .doc-card .rules-yes, .doc-card a.contact-card { background: var(--paper); }
+  .doc-card a.contact-card:hover { background: var(--line-soft); }
+  .doc-card a.contact-card .contact-ico { background: var(--card); }
+  .doc-card .contact-note .contact-ico { background: var(--paper); }
   .info-cta .btn { max-width: 360px; }
   .info-cta p { text-align: left; }
 }

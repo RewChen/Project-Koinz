@@ -25,7 +25,7 @@
   const layout = make('div', 'doc-layout', '');
   card.before(layout);
   const side = make('aside', 'doc-aside d-only', `<p class="doc-toc-title">ในหน้านี้</p>${toc}
-    <div class="doc-ask">มีคำถาม? <a href="about.html">ติดต่อร้าน</a></div>`);
+    <div class="doc-ask">มีคำถาม? <a href="${card.dataset.doc === 'about' ? '#contact' : 'about.html'}">ติดต่อร้าน</a></div>`);
   side.setAttribute('aria-label', 'สารบัญ');
   layout.append(side, card);
 

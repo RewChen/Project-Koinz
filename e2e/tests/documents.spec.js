@@ -64,3 +64,51 @@ test('terms ข้อ 4 ลิงก์ไปนโยบายคืนเง�
   await expect(page.locator('[data-doc] .doc-summary')).toContainText('ไม่ขายข้อมูลให้ใคร');
   await expect(page.locator('[data-doc] .doc-summary')).toBeVisible();
 });
+
+// ---------- คืนเงิน / เกี่ยวกับร้าน: เลย์เอาต์เดียวกันบนคอม · มือถือคงตามบอร์ดของตัวเอง ----------
+const INFO_PAGES = [
+  { path: 'refund.html', chip: 'นโยบายคืนเงิน', ask: 'about.html' },
+  { path: 'about.html', chip: 'เกี่ยวกับร้าน', ask: '#contact' }, // หน้าติดต่อคือหน้านี้เอง
+];
+const background = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+for (const { path, chip, ask } of INFO_PAGES) {
+  test(`${path} คอม: ชิป + สารบัญ + เนื้อหาในการ์ดขาว`, async ({ page }) => {
+    onlyOn('desktop');
+    await page.goto(path);
+    await expect(chips(page).locator('[aria-current="page"]')).toHaveText(chip);
+    await expect(tocLinks(page)).toHaveText(await page.locator('[data-doc] h2').allTextContents());
+    await expect(aside(page).locator('.doc-ask a')).toHaveAttribute('href', ask);
+    expect(await background(page.locator('[data-doc]'))).toBe('rgb(255, 255, 255)');
+    expect(await topOf(page.locator('[data-doc]'))).toBe(await topOf(aside(page)));
+  });
+
+  test(`${path} มือถือ: ไม่มีสารบัญ ไม่มีการ์ดครอบ`, async ({ page }) => {
+    onlyOn('mobile');
+    await page.goto(path);
+    await expect(page.locator('[data-doc]')).toBeVisible();
+    await expect(aside(page)).toBeHidden();
+    await expect(chips(page)).toBeHidden();
+    await expect(page.locator('details.doc-toc-m')).toHaveCount(0);
+    expect(await background(page.locator('[data-doc]'))).toBe('rgba(0, 0, 0, 0)');
+  });
+}
+
+test('หน้าคืนเงิน: คอมใช้ "สรุปสั้น" มือถือใช้การ์ด 3 ใบ · ชั่วโมงมาจากค่าร้าน', async ({ page }) => {
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    const config = await response.json();
+    config.shop.refundHours = 36;
+    await route.fulfill({ response, json: config });
+  });
+  await page.goto('refund.html');
+  const summary = page.locator('[data-doc] .doc-summary');
+  const cards = page.locator('.refund-sum');
+  if (test.info().project.name === 'desktop') {
+    await expect(summary).toContainText('คืนเงินเต็มจำนวนภายใน 36 ชั่วโมง ไปยังบัญชีที่ใช้โอน');
+    await expect(cards).toBeHidden();
+  } else {
+    await expect(cards).toContainText('36 ชม.');
+    await expect(summary).toBeHidden();
+  }
+});

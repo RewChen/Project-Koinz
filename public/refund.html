@@ -16,19 +16,17 @@
     <header class="top">
       <a class="back-round m-only" href="about.html" aria-label="กลับไปหน้าเกี่ยวกับร้าน"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
       <a class="logo" href="./"><span data-shop>Koinz</span></a>
-      <nav class="navlinks d-only" aria-label="เมนูหลัก">
-        <a href="about.html">เกี่ยวกับร้าน / ติดต่อ</a>
-        <a href="./">กลับไปเติมเกม</a>
-      </nav>
     </header>
 
-    <main class="info-page">
+    <main class="info-page doc-card" data-doc="refund">
       <section class="info-hero">
         <h1>นโยบายคืนเงิน</h1>
         <p class="updated">ฉบับเดือน<span data-shop-field="termsMonth">พฤศจิกายน 2026</span></p>
       </section>
 
-      <section class="refund-sum" aria-label="สรุปสั้น">
+      <div class="doc-summary d-only"><b>สรุปสั้น</b>เติมไม่สำเร็จ ร้านคืนเงินเต็มจำนวนภายใน <span data-shop-field="refundHours">24</span> ชั่วโมง ไปยังบัญชีที่ใช้โอน ไม่ต้องขอ</div>
+
+      <section class="refund-sum m-only" aria-label="สรุปสั้น">
         <div class="refund-sum-item"><p class="big">เต็มจำนวน</p><p>เมื่อเติมไม่สำเร็จ</p></div>
         <div class="refund-sum-item"><p class="big"><span data-shop-field="refundHours">24</span> ชม.</p><p>คืนภายใน</p></div>
         <div class="refund-sum-item"><p class="big">บัญชีเดิม</p><p>ที่ใช้โอนมา</p></div>
@@ -71,5 +69,6 @@
   <script src="js/config.js"></script>
   <script src="js/common.js"></script>
   <script src="js/footer.js"></script>
+  <script src="js/doc.js"></script>
 </body>
 </html>
