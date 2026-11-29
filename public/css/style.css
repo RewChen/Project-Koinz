@@ -719,6 +719,14 @@ svg { flex: none; }
   .sheet { width: calc(100% - 48px); max-width: 440px; margin: auto; padding: 28px; border-radius: 28px; }
 }
 
+/* ---------- footer ร่วมทุกหน้าลูกค้า (footer.js) ---------- */
+.site-links { padding-top: 24px; padding-bottom: 30px; font-size: 13px; color: var(--ink-2); }
+.site-links nav, .site-contact { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.site-links a, .site-contact > span { display: inline-flex; align-items: center; min-height: 36px; color: var(--ink-2); }
+.site-links a:hover { color: var(--red); }
+.site-links a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.site-links p { margin-top: 6px; color: var(--muted); }
+
 /* ---------- หน้าเอกสาร (terms.html / privacy.html) ---------- */
 .doc { max-width: 720px; padding: 12px 0 48px; }
 .doc h1 { font-size: 28px; }
