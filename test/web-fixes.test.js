@@ -148,7 +148,10 @@ async function openChat({ narrow }) {
   const ctx = vm.createContext({
     window: { matchMedia: () => media },
     URLSearchParams, location: { search: '' },
-    fetch: async () => ({ ok: true, json: async () => ({ shopLineUrl: 'https://line.me/x' }) }),
+    // ค่าที่ common.js ให้ไว้ (หน้าจริงโหลด common.js ก่อน chat-button.js เสมอ)
+    shopConfig: Promise.resolve({ shopLineUrl: 'https://line.me/x' }),
+    ICON: { close: '', chat: () => '', external: () => '' },
+    httpsOnly: (v) => String(v || ''),
     MutationObserver: class { constructor(fn) { redraw = fn; } observe() {} },
     document: {
       readyState: 'complete',

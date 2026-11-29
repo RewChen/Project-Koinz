@@ -30,13 +30,13 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   });
 
   test('ไม่กรอก Zone ID → 400 "กรุณากรอกZone ID"', async () => {
-    const r = await s.req('POST', '/api/orders', mlOrder({ playerInputs: { uid: '123456789' } }));
+    const r = await s.buy(mlOrder({ playerInputs: { uid: '123456789' } }));
     assert.equal(r.status, 400);
     assert.equal(r.body.error, 'กรุณากรอกZone ID');
   });
 
   test('VALORANT ด้วย abc → 400 พร้อม patternHint', async () => {
-    const r = await s.req('POST', '/api/orders', {
+    const r = await s.buy({
       gameSlug: 'valorant', packageId: 'valorant-1', playerInputs: { riotId: 'abc' },
     });
     assert.equal(r.status, 400);
@@ -45,18 +45,18 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
 
   test('dropdown ที่ไม่ได้เลือก / ค่านอกตัวเลือก / อักขระอันตราย', async () => {
     const g = { gameSlug: 'genshin-impact', packageId: 'genshin-impact-1' };
-    let r = await s.req('POST', '/api/orders', { ...g, playerInputs: { uid: '812345678' } });
+    let r = await s.buy({ ...g, playerInputs: { uid: '812345678' } });
     assert.equal(r.body.error, 'กรุณาเลือกเซิร์ฟเวอร์');
-    r = await s.req('POST', '/api/orders', { ...g, playerInputs: { uid: '812345678', server: 'Mars' } });
+    r = await s.buy({ ...g, playerInputs: { uid: '812345678', server: 'Mars' } });
     assert.equal(r.status, 400);
-    r = await s.req('POST', '/api/orders', {
+    r = await s.buy({
       gameSlug: 'valorant', packageId: 'valorant-1', playerInputs: { riotId: '<b>x</b>#TH1' },
     });
     assert.equal(r.status, 400);
   });
 
   test('สร้างออเดอร์สำเร็จ เก็บ playerLabel/amount/expiresAt และตัด key แปลกปลอม', async () => {
-    const r = await s.req('POST', '/api/orders', mlOrder({ playerInputs: { uid: '123456789', zone: '1234', evil: 'x' } }));
+    const r = await s.buy(mlOrder({ playerInputs: { uid: '123456789', zone: '1234', evil: 'x' } }));
     assert.equal(r.status, 201);
     assert.ok(r.body.id && r.body.token);
     const o = (await s.readData('orders')).find((x) => x.id === r.body.id);
@@ -64,7 +64,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
     assert.equal(o.playerLabel, 'User ID 123456789 · Zone ID 1234');
     assert.equal(o.amount, 159);
     assert.equal(o.playerNickname, null);
-    assert.ok(Math.abs(Date.parse(o.expiresAt) - Date.parse(o.createdAt) - 15 * 60000) < 1000);
+    assert.ok(Math.abs(Date.parse(o.expiresAt) - Date.parse(o.createdAt) - 5 * 60000) < 1000);
 
     const view = await s.req('GET', `/api/orders/${r.body.id}?t=${r.body.token}`);
     assert.equal(view.status, 200);
@@ -80,10 +80,10 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   test('idempotencyKey เดิม 2 ครั้ง → id เดียวกัน และมีออเดอร์เดียว', async () => {
     const key = 'b6a1f1f4-6c51-4f0a-9d8e-1a2b3c4d5e6f';
     const [a, b] = await Promise.all([
-      s.req('POST', '/api/orders', mlOrder({ idempotencyKey: key })),
-      s.req('POST', '/api/orders', mlOrder({ idempotencyKey: key })),
+      s.buy(mlOrder({ idempotencyKey: key })),
+      s.buy(mlOrder({ idempotencyKey: key })),
     ]);
-    const c = await s.req('POST', '/api/orders', mlOrder({ idempotencyKey: key }));
+    const c = await s.buy(mlOrder({ idempotencyKey: key }));
     assert.deepEqual([a.status, b.status].sort(), [200, 201]);
     assert.equal(c.status, 200);
     assert.equal(a.body.id, b.body.id);
@@ -94,7 +94,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   test('ไม่ตั้ง LOOKUP → lookupEnabled false และ /api/player/lookup ตอบ 404', async () => {
     const c = await s.req('GET', '/api/config');
     assert.equal(c.body.lookupEnabled, false);
-    assert.equal(c.body.orderTtlMinutes, 15);
+    assert.equal(c.body.orderTtlMinutes, 5);
     assert.ok('shopLineUrl' in c.body && 'autoFulfill' in c.body);
     assert.equal(c.body.siteBanner, '');
     const r = await s.req('POST', '/api/player/lookup', { gameSlug: 'rov', playerInputs: { uid: '1234567' } });
@@ -104,7 +104,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   test('แอดมินเปลี่ยนสถานะผิดลำดับ → 400 และทุกการเปลี่ยนสถานะลง audit', async () => {
     const { token } = (await s.req('POST', '/api/admin/login', { password: ADMIN_PASSWORD })).body;
     const auth = { authorization: `Bearer ${token}` };
-    const o = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const o = (await s.buy(mlOrder())).body;
     let r = await s.req('POST', `/api/admin/orders/${o.id}/status`, { status: 'refunded' }, auth);
     assert.equal(r.status, 400);
     r = await s.req('POST', `/api/admin/orders/${o.id}/status`, { status: 'paid' }, auth);
@@ -122,7 +122,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   });
 
   test('JSON พัง → 400 ภาษาไทย', async () => {
-    const r = await s.req('POST', '/api/orders', '{bad json');
+    const r = await s.buy('{bad json');
     assert.equal(r.status, 400);
     assert.equal(r.body.error, 'รูปแบบข้อมูลไม่ถูกต้อง');
   });
@@ -134,7 +134,7 @@ describe('Phase 1 — ออเดอร์หมดอายุ (ORDER_TTL_MINU
   after(() => s.stop());
 
   test('ภายใน 5 วินาทีเป็น expired ไม่มี qr แต่ยังแจ้งโอนได้ และลง audit ครบ', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id, token } = (await s.buy(mlOrder())).body;
     const o = await waitFor(async () => {
       const r = await s.req('GET', `/api/orders/${id}?t=${token}`);
       return r.body.status === 'expired' && r.body;
@@ -188,7 +188,7 @@ describe('Phase 1 — ตรวจชื่อในเกม', () => {
       assert.equal(r.body.mock, true);
       const bad = await s.req('POST', '/api/player/lookup', { gameSlug: 'mobile-legends', playerInputs: { uid: '1' } });
       assert.equal(bad.status, 400);
-      const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+      const { id } = (await s.buy(mlOrder())).body;
       assert.equal((await s.readData('orders')).find((o) => o.id === id).playerNickname, r.body.nickname);
     } finally {
       await s.stop();
@@ -213,7 +213,7 @@ describe('Phase 1 — ตรวจชื่อในเกม', () => {
       r = await s.req('POST', '/api/player/lookup', { gameSlug: 'rov', playerInputs: { uid: '999999' } });
       assert.equal(r.status, 404);
       assert.equal(r.body.error, 'ไม่พบผู้เล่นนี้ ตรวจข้อมูลอีกครั้ง');
-      r = await s.req('POST', '/api/orders', { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: '500500' } });
+      r = await s.buy({ gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: '500500' } });
       assert.equal(r.status, 201);
     } finally {
       await s.stop();
@@ -253,7 +253,7 @@ describe('Phase 2 — webhook ยืนยันการชำระเงิ�
   after(async () => { await s.stop(); await alert.close(); });
 
   test('ลายเซ็นผิด → 401 / ถูก → paid / ส่งซ้ำ → duplicate / ยอดผิด → 409 + แจ้งเตือน', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id, token } = (await s.buy(mlOrder())).body;
     const payload = { orderId: id, amount: 159, paymentRef: 'BANK-0001' };
 
     let r = await webhook(s, payload, 'wrong-secret');
@@ -284,7 +284,7 @@ describe('Phase 2 — webhook ยืนยันการชำระเงิ�
   });
 
   test('ออเดอร์ expired ได้ webhook ยอดถูก → paid', async () => {
-    const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id } = (await s.buy(mlOrder())).body;
     assert.ok(await waitFor(async () => (await s.readData('orders')).find((o) => o.id === id).status === 'expired', 6000));
     const r = await webhook(s, { orderId: id, amount: 159, paymentRef: 'BANK-LATE' });
     assert.equal(r.status, 200);
@@ -293,7 +293,7 @@ describe('Phase 2 — webhook ยืนยันการชำระเงิ�
 
   test('ออเดอร์ที่ยกเลิกแล้วได้เงิน → 409 + แจ้งเตือนให้คืนเงิน', async () => {
     const auth = await adminAuth(s);
-    const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id } = (await s.buy(mlOrder())).body;
     await s.req('POST', `/api/admin/orders/${id}/status`, { status: 'cancelled' }, auth);
     const r = await webhook(s, { orderId: id, amount: 159, paymentRef: 'BANK-CXL' });
     assert.equal(r.status, 409);
@@ -301,7 +301,7 @@ describe('Phase 2 — webhook ยืนยันการชำระเงิ�
   });
 
   test('ลูกค้าแจ้งโอน → แจ้งเตือนแอดมิน', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id, token } = (await s.buy(mlOrder())).body;
     await s.req('POST', `/api/orders/${id}/notify`, { t: token, note: 'โอนจาก KBank' });
     assert.ok(await waitFor(() => alert.alerts.some((a) => a.content.includes(id) && /แจ้งโอน/.test(a.content))));
   });
@@ -332,7 +332,7 @@ describe('Phase 2 — เติมอัตโนมัติผ่าน suppli
     });
     try {
       assert.equal((await s.req('GET', '/api/config')).body.autoFulfill, true);
-      const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+      const { id } = (await s.buy(mlOrder())).body;
       await webhook(s, { orderId: id, amount: 159, paymentRef: 'BANK-SUP' });
       const done = await waitFor(async () => (await s.readData('orders')).find((o) => o.id === id).status === 'completed', 8000);
       assert.ok(done, 'ออเดอร์ควรจบที่ completed');
@@ -364,7 +364,7 @@ describe('Phase 2 — เติมอัตโนมัติผ่าน suppli
     });
     try {
       const auth = await adminAuth(s);
-      const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+      const { id } = (await s.buy(mlOrder())).body;
       await s.req('POST', `/api/admin/orders/${id}/status`, { status: 'paid' }, auth);
       assert.ok(await waitFor(async () => (await s.readData('orders')).find((o) => o.id === id).status === 'refund_needed', 8000));
       assert.equal(calls, 3);
@@ -386,7 +386,7 @@ describe('Phase 2 — เติมอัตโนมัติผ่าน suppli
     });
     try {
       const auth = await adminAuth(s);
-      const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+      const { id } = (await s.buy(mlOrder())).body;
       await s.req('POST', `/api/admin/orders/${id}/status`, { status: 'paid' }, auth);
       assert.ok(await waitFor(async () => (await s.readData('orders')).find((o) => o.id === id).status === 'refund_needed', 6000));
     } finally {
@@ -402,7 +402,7 @@ describe('Phase 2 — SSE real-time', () => {
   after(() => s.stop());
 
   test('ส่งสถานะปัจจุบันทันที และ push เมื่อแอดมินเปลี่ยนสถานะภายใน 1 วินาที', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id, token } = (await s.buy(mlOrder())).body;
     assert.equal((await s.req('GET', `/api/orders/${id}/events?t=bad`)).status, 404);
 
     const ac = new AbortController();
@@ -513,7 +513,7 @@ describe('Phase 3 — หลังบ้าน', () => {
   });
 
   test('ค้นหาด้วยเลข UID / LINE / เลขออเดอร์ แล้วเจอ และกรองตามสถานะได้', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder({ playerInputs: { uid: '777123456', zone: '4321' } }))).body;
+    const { id, token } = (await s.buy(mlOrder({ playerInputs: { uid: '777123456', zone: '4321' } }))).body;
     await s.req('POST', `/api/orders/${id}/notify`, { t: token, lineId: 'line_findme' });
 
     let r = await s.req('GET', '/api/admin/orders?q=777123456', undefined, auth);
@@ -532,7 +532,7 @@ describe('Phase 3 — หลังบ้าน', () => {
   });
 
   test('กด "ยืนยันยอดเข้าแล้ว" ตอนเปิด supplier → autoFulfillQueued และจบ completed เอง', async () => {
-    const { id, token } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id, token } = (await s.buy(mlOrder())).body;
     await s.req('POST', `/api/orders/${id}/notify`, { t: token });
     const r = await s.req('POST', `/api/admin/orders/${id}/status`, { status: 'paid', note: 'เช็คยอดในแอปแล้ว' }, auth);
     assert.equal(r.status, 200);
@@ -566,7 +566,7 @@ describe('Phase 3 — หลังบ้าน', () => {
 
   test('เติมไม่สำเร็จ → refund_needed → "เติมใหม่" → completed', async () => {
     supplierFails = true;
-    const { id } = (await s.req('POST', '/api/orders', mlOrder())).body;
+    const { id } = (await s.buy(mlOrder())).body;
     await s.req('POST', `/api/admin/orders/${id}/status`, { status: 'paid' }, auth);
     assert.ok(await waitFor(async () => (await statusOf(id)) === 'refund_needed', 5000));
 

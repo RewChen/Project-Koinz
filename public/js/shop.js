@@ -199,12 +199,40 @@ async function doLookup() {
   }
 }
 
+// ---------- ต้องล็อกอินก่อนสั่งซื้อ ----------
+// เก็บสิ่งที่เลือกไว้ใน sessionStorage → ไปหน้าเข้าสู่ระบบ → กลับมาที่เกมเดิมแล้วเติมให้ (ไม่กดจ่ายแทน)
+const PENDING_KEY = 'koinz_pending_checkout';
+
+function goLogin(inputs) {
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ gameSlug: game.slug, packageId: selected.id, inputs }));
+  } catch { /* ไม่มี sessionStorage — กลับมาแล้วเลือกใหม่ */ }
+  location.href = loginHref('login.html', location.pathname + '?game=' + encodeURIComponent(game.slug));
+}
+
+function restorePending() {
+  let pending = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null');
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch { return; }
+  if (!pending || !game || pending.gameSlug !== game.slug) return;
+  if (game.packages.some((p) => p.id === pending.packageId)) selectPack(pending.packageId);
+  for (const f of game.fields) {
+    const v = pending.inputs && pending.inputs[f.name];
+    if (typeof v === 'string' && v) $('#' + fieldId(f)).value = v;
+  }
+  rememberedUsed = false;
+  renderHint();
+}
+
 $('#checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#co-err').textContent = '';
   if (!selected) return ($('#co-err').textContent = 'เลือกแพ็กเกจก่อน');
   const { inputs, error, field } = readInputs();
   if (error) return showFieldError(error, field);
+  if (!(await memberStatus())) return goLogin(inputs);
 
   idemKey = idemKey || uuid();
   const buttons = document.querySelectorAll('#checkout [type=submit]');
@@ -221,6 +249,7 @@ $('#checkout').addEventListener('submit', async (e) => {
     }
     location.href = orderPageHref(id, owned ? '' : token);
   } catch (ex) {
+    if (ex.status === 401) return goLogin(inputs); // session หมดอายุระหว่างเลือก
     $('#co-err').textContent = ex.message;
     buttons.forEach((b) => (b.disabled = false));
   }
@@ -268,10 +297,6 @@ Promise.all([api('/api/games'), shopConfig, memberReady])
   .then(([list, c]) => {
     cfg = c || {};
     games = list;
-    if (/^https?:\/\//.test(cfg.shopLineUrl || '')) {
-      $('#contact').href = cfg.shopLineUrl;
-      $('#contact').hidden = false;
-    }
     if (!games.length) {
       $('#games').innerHTML = '<p class="empty">ยังไม่มีเกมในร้าน เพิ่มได้ที่หลังบ้าน</p>';
       return;
@@ -280,6 +305,6 @@ Promise.all([api('/api/games'), shopConfig, memberReady])
     const slug = games.some((g) => g.slug === want) ? want : games[0].slug;
     game = { slug };
     renderChips();
-    return selectGame(slug, false);
+    return selectGame(slug, false).then(restorePending);
   })
   .catch((e) => ($('#games').innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`));

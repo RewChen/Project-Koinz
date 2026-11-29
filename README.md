@@ -1,6 +1,6 @@
 # Koinz — เว็บเติมเกม
 
-เว็บเติมเกมแบบครบวงจร: ลูกค้าเลือกเกม → กรอกข้อมูลผู้เล่น (ช่องตามแต่ละเกม) → เลือกแพ็กเกจ → สแกนจ่าย QR PromptPay → ระบบยืนยันยอด (webhook หรือแอดมิน) → เติมเข้าเกม (อัตโนมัติผ่าน supplier หรือแอดมินเติมเอง)
+เว็บเติมเกมแบบครบวงจร: ลูกค้าเลือกเกม → กรอกข้อมูลผู้เล่น (ช่องตามแต่ละเกม) → เลือกแพ็กเกจ → เข้าสู่ระบบ (สมาชิกเท่านั้นที่สั่งซื้อได้) → สแกนจ่าย QR PromptPay → ระบบยืนยันยอด (webhook หรือแอดมิน) → เติมเข้าเกม (อัตโนมัติผ่าน supplier หรือแอดมินเติมเอง)
 
 - เบา: Express + HTML/JS ล้วน + ไฟล์ JSON ไม่ต้องมี Redis/ฐานข้อมูล
 - ออเดอร์หมดอายุเอง, กันสั่งซ้ำ (idempotency), สถานะ real-time ผ่าน SSE
@@ -170,7 +170,7 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `DATABASE_URL` | – | ตั้ง = ใช้ PostgreSQL แทนไฟล์ JSON (migrate + ใส่เกมตั้งต้นเองตอนเริ่ม) — ใน Docker Compose ตั้งให้อัตโนมัติ |
 | `POSTGRES_PASSWORD` | – | รหัสผ่าน PostgreSQL สำหรับ Docker Compose (จำเป็นเมื่อใช้ Docker) |
 | `TEST_DATABASE_URL` | – | ใช้กับ `npm run test:pg` เท่านั้น: เทสจะสร้าง/ลบฐานข้อมูลชั่วคราวผ่าน connection นี้ |
-| `ORDER_TTL_MINUTES` | `15` | เวลาให้ลูกค้าโอน (นาที, ใส่ทศนิยมได้) |
+| `ORDER_TTL_MINUTES` | `5` | เวลาให้ลูกค้าโอน (นาที, ใส่ทศนิยมได้) |
 | `SHOP_LINE_URL` | – | ลิงก์ LINE ร้าน (ต้องเป็น `https://`) ใช้กับปุ่มแชทลอยและลิงก์ติดต่อในหน้าออเดอร์ / เกี่ยวกับร้าน / คืนเงิน |
 | `SHOP_LINE_ID` | – | LINE ID ที่แสดงเป็นข้อความในหน้าเกี่ยวกับร้าน เช่น `@koinz` (ว่าง = ซ่อนแถว) |
 | `SHOP_FACEBOOK_URL` | – | ลิงก์เพจ Facebook (ต้องเป็น `https://` ไม่งั้นไม่แสดง) |
@@ -215,7 +215,7 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, currency, initial, minPrice`) |
 | GET | `/api/games/:slug` | เกม + `fields` + `packages` (ไม่มี `sku`/`cost`) |
 | POST | `/api/player/lookup` | `{gameSlug, playerInputs}` → `{nickname, mock}` · 404 ถ้ายังไม่เปิดระบบหรือไม่พบผู้เล่น · 30 ครั้ง/นาที |
-| POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token}` (key ซ้ำ → `200` ออเดอร์เดิม) · 20 ครั้ง/นาที · ล็อกอินอยู่ = ผูกกับบัญชี + จำ UID และตอบ `owned: true` (หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) |
+| POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token, owned: true}` (key ซ้ำของตัวเอง → `200` ออเดอร์เดิม, ของคนอื่น → `409`) · 20 ครั้ง/นาที · **ต้องล็อกอิน** (ไม่ได้ล็อกอิน → `401`) และ `Origin` ต้องเป็นเว็บเอง (ไม่งั้น `403`) · ผูกกับบัญชี + จำ UID (`owned: true` = หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) · ออเดอร์ guest เก่ายังเปิด/แจ้งโอนด้วยลิงก์ token ได้ |
 | GET | `/api/orders/:id?t=token` | ออเดอร์ + `serverTime` + `qr` (เฉพาะตอนรอโอนและยังไม่หมดเวลา) · ไม่มี `t` = ใช้ session ของสมาชิกที่เป็นเจ้าของออเดอร์แทน (หน้าบัญชี) |
 | GET | `/api/orders/:id/events?t=token` | SSE: `event: status` ทุกครั้งที่สถานะเปลี่ยน, `: ping` ทุก 25 วินาที · ไม่มี `t` = session เจ้าของ |
 | POST | `/api/orders/:id/notify` | `{t, note?, lineId?}` ลูกค้าแจ้งโอน (จาก `pending_payment` หรือ `expired`) · 10 ครั้ง/นาที · ไม่มี `t` = session เจ้าของ และต้องมี `Origin` ของเว็บเอง |
@@ -389,7 +389,8 @@ Railway build จาก `Dockerfile` ตาม `railway.json` (ได้ stage `
 
 ## ขั้นต่อไป (Roadmap)
 
-- [ ] ระบบสมาชิก + กระเป๋าเงิน (เติมเครดิตเก็บไว้)
+- [x] ระบบสมาชิก: สมัคร / เข้าสู่ระบบ / ลืมรหัสผ่าน / บัญชีของฉัน (`AUTH_SPEC.md`)
+- [ ] กระเป๋าเงินสมาชิก (เติมเครดิตเก็บไว้)
 - [ ] ลูกค้าอัปโหลดสลิป + ตรวจสลิปอัตโนมัติ (ส่งผลเข้า webhook ชำระเงินที่มีอยู่)
 - [ ] เชื่อม payment gateway จริง (เช่น Omise / 2C2P / GB Prime Pay) เข้ากับ `/api/webhooks/payment`
 - [x] ย้ายฐานข้อมูลไป PostgreSQL + Docker Compose + nginx (`DOCKER_SETUP.md`)

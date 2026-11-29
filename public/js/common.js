@@ -31,6 +31,8 @@ const ICON = (() => {
     eye: (shown) => svg(20, 1.8, '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' + (shown ? '<path d="M4 4l16 16"/>' : '')),
     mail: (s = 36) => svg(s, 1.9, '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
     close: svg(16, 2, '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'),
+    chat: (s = 22) => svg(s, 1.9, '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>'),
+    external: (s = 22) => svg(s, 1.9, '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>'),
   };
 })();
 
@@ -161,9 +163,9 @@ function safeNext(raw) {
   }
 }
 
-// ลิงก์ไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าปัจจุบัน
-const loginHref = (page = 'login.html') =>
-  memberSite.remote ? memberSite.url(page) : `${page}?next=${encodeURIComponent(location.pathname + location.search)}`;
+// ลิงก์ไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าปัจจุบัน (หรือ next ที่ระบุ — ต้องเป็น path ภายในเว็บ)
+const loginHref = (page = 'login.html', next = location.pathname + location.search) =>
+  memberSite.remote ? memberSite.url(page) : `${page}?next=${encodeURIComponent(next)}`;
 
 // ลิงก์หน้าออเดอร์ — ไม่ส่ง token = เปิดด้วย session ของเจ้าของออเดอร์
 const orderPageHref = (id, token) =>

@@ -23,10 +23,9 @@ describe('POST /api/orders บอกว่าออเดอร์ผูกก�
     return { status: res.status, body: await res.json(), cookie: (res.headers.getSetCookie()[0] || '').split(';')[0] };
   };
 
-  test('guest: ไม่มี owned · สมาชิก: owned = true (รวมคำขอซ้ำ)', async () => {
+  test('guest: สั่งไม่ได้ (401) · สมาชิก: owned = true (รวมคำขอซ้ำ)', async () => {
     const guest = await post('/api/orders', order());
-    assert.equal(guest.status, 201);
-    assert.deepEqual(Object.keys(guest.body).sort(), ['id', 'token']);
+    assert.equal(guest.status, 401);
 
     const signup = await post('/api/auth/signup', { email: `lock${Date.now()}@example.com`, password: 'Coins-and-dragons-77', acceptTerms: true });
     assert.equal(signup.status, 201);

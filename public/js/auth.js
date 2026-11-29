@@ -214,7 +214,7 @@
       </form>
       <div class="auth-foot">
         <p class="m-only">ยังไม่มีบัญชี? <a class="strong-link" href="${esc(keepNext('signup.html'))}">สมัครสมาชิก</a></p>
-        <a class="quiet-link" href="./">สั่งซื้อโดยไม่ต้องสมัครก็ได้</a>
+        <a class="quiet-link" href="./">กลับไปหน้าร้าน</a>
       </div>`;
   }
 
@@ -244,7 +244,7 @@
       </form>
       <div class="auth-foot">
         <p class="m-only">มีบัญชีแล้ว? <a class="strong-link" href="${esc(keepNext('login.html'))}">เข้าสู่ระบบ</a></p>
-        <a class="quiet-link d-only" href="./">สั่งซื้อโดยไม่ต้องสมัครก็ได้</a>
+        <a class="quiet-link d-only" href="./">กลับไปหน้าร้าน</a>
       </div>`;
   }
 

@@ -1,6 +1,6 @@
 // ออเดอร์และ UID ของสมาชิกผูกกับบัญชี ไม่ค้างในเครื่องที่ใช้ร่วมกัน
 const crypto = require('node:crypto');
-const { test, expect, inPage, newMember, sql } = require('../fixtures');
+const { test, expect, inPage, newMember, createOrder, sql } = require('../fixtures');
 
 const uniqueUid = () => String(crypto.randomInt(1e11, 1e12));
 const openId = (page) => page.getByRole('textbox', { name: 'OpenID' });
@@ -64,10 +64,11 @@ test('สมาชิกเห็นออเดอร์ในบัญชี�
   await other.context().close();
 });
 
-test('ข้อมูลที่ค้างจากก่อนแก้: ออเดอร์ของบัญชีหายจากเครื่อง แต่ของ guest ยังอยู่', async ({ page }) => {
-  // ออเดอร์ guest ในเครื่องนี้ (สั่งตอนไม่ได้ล็อกอิน)
+test('ข้อมูลที่ค้างจากก่อนแก้: ออเดอร์ของบัญชีหายจากเครื่อง แต่ของ guest ยังอยู่', async ({ page, request }) => {
+  // ออเดอร์ guest เก่าในเครื่องนี้ (สั่งก่อนบังคับล็อกอิน) — ตอนนี้ guest สั่งไม่ได้ จึงสั่งแล้วล้างเจ้าของออก
   await page.goto('/');
-  const guest = (await inPage(page, 'api/orders', { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: uniqueUid() } })).body;
+  const guest = await createOrder(request, 'rov', 'rov-1', { uid: uniqueUid() });
+  sql(`UPDATE orders SET user_id = NULL WHERE id = '${guest.id}'`);
   // ของสมาชิกที่โค้ดเดิมเก็บลงเครื่องไว้
   await newMember(page);
   const uid = uniqueUid();
@@ -100,11 +101,12 @@ test('สมาชิกสร้างออเดอร์ใหม่จา�
   expect(await deviceData(page)).not.toContain(new URL(page.url()).searchParams.get('id'));
 });
 
-test('คนที่ไม่ได้ล็อกอินใช้แบบเดิม: ลิงก์มี token และออเดอร์อยู่ในเครื่อง', async ({ page }) => {
+test('คนที่ไม่ได้ล็อกอินกดจ่าย → ไปหน้าเข้าสู่ระบบ ไม่มีออเดอร์เกิดขึ้นและไม่มีออเดอร์ในเครื่อง', async ({ page }) => {
   const uid = uniqueUid();
-  const params = await orderByScreen(page, uid);
-  expect(params.get('t')).toBeTruthy();
-  await openHome(page);
-  await expect(mine(page).locator('a', { hasText: params.get('id') })).toHaveCount(1);
-  await expect(openId(page)).toHaveValue(uid);
+  await page.goto('./?game=rov');
+  await openId(page).fill(uid);
+  await openId(page).press('Enter');
+  await page.waitForURL(/\/login\.html\?next=/);
+  expect(sql(`SELECT count(*) FROM orders WHERE player_inputs->>'uid' = '${uid}'`)).toBe('0');
+  expect(await deviceData(page)).not.toContain('koinz_orders');
 });

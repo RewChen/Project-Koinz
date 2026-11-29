@@ -1,6 +1,6 @@
 // E2E_TEST_SPEC Phase 2 — เคสผิดปกติ
 const crypto = require('node:crypto');
-const { test, expect, createOrder, adminLogin, openAdmin, signWebhook, mock } = require('../fixtures');
+const { test, expect, inPage, createOrder, memberHeaders, newMember, adminLogin, openAdmin, signWebhook, mock } = require('../fixtures');
 
 const PLAYER = { uid: '123456789' };
 const uniqueUid = () => String(crypto.randomInt(1e11, 1e12));
@@ -60,18 +60,25 @@ test.describe('2.1 QR หมดอายุ', () => {
 
   test('2.1 ปุ่มสร้างออเดอร์ใหม่ได้ออเดอร์ใหม่ที่ใช้ UID และแพ็กเดิม', async ({ page, request }) => {
     const order = await newOrder(request);
+    // เปิดลิงก์ออเดอร์แบบไม่ได้ล็อกอิน → กดสร้างใหม่ต้องเข้าสู่ระบบก่อน แล้วกลับมาหน้าเดิม
+    await page.goto(orderPage(order));
+    await page.getByRole('button', { name: 'สร้างออเดอร์ใหม่ ฿35' }).click({ timeout: 12000 });
+    await expect(page).toHaveURL(/\/login\.html\?next=/);
+    expect(decodeURIComponent(new URL(page.url()).searchParams.get('next'))).toContain(order.id);
+
+    await newMember(page);
     await page.goto(orderPage(order));
     await page.getByRole('button', { name: 'สร้างออเดอร์ใหม่ ฿35' }).click({ timeout: 12000 });
     await expect(page).not.toHaveURL(new RegExp(order.id));
-    await expect(page).toHaveURL(/order\.html\?id=KZ/);
+    await expect(page).toHaveURL(/order\.html\?id=KZ[^&]+$/); // ของสมาชิก: ไม่มี token ในลิงก์
     const id = new URL(page.url()).searchParams.get('id');
-    const token = new URL(page.url()).searchParams.get('t');
-    expect(await getOrder(request, { id, token })).toMatchObject({ packageId: 'rov-1', amount: 35, playerInputs: PLAYER });
+    expect((await inPage(page, `api/orders/${id}`)).body).toMatchObject({ packageId: 'rov-1', amount: 35, playerInputs: PLAYER });
   });
 });
 
 // ---------- 2.2 ----------
 async function fillCheckout(page, uid) {
+  await newMember(page); // สั่งซื้อต้องล็อกอิน
   await page.goto('./?game=rov');
   await page.getByRole('textbox', { name: 'OpenID' }).fill(uid);
   return page.getByRole('button', { name: /^ไป(หน้า)?ชำระเงิน/ });
@@ -106,7 +113,8 @@ test('2.2 เน็ตหลุดหลังเซิร์ฟเวอร์�
 test('2.2 ส่ง idempotency key เดียวกันพร้อมกัน 5 ครั้ง → ออเดอร์เดียว', async ({ request }) => {
   const uid = uniqueUid();
   const data = { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid }, idempotencyKey: crypto.randomUUID() };
-  const responses = await Promise.all(Array.from({ length: 5 }, () => request.post('/api/orders', { data })));
+  const headers = await memberHeaders(request);
+  const responses = await Promise.all(Array.from({ length: 5 }, () => request.post('/api/orders', { data, headers })));
   const bodies = await Promise.all(responses.map((r) => r.json()));
   expect(responses.map((r) => r.status()).sort()).toEqual([200, 200, 200, 200, 201]);
   expect(new Set(bodies.map((b) => b.id)).size).toBe(1);
