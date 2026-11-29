@@ -51,6 +51,20 @@
       order.hidden = false;
     }
 
+    // จอแคบ: ปุ่มอยู่ในแถบหัว (ลอยทับจะบังข้อความเตือน/ปุ่มท้ายจอ) · จอคอมหรือยังไม่มีหัว: ลอยมุมขวาล่าง
+    const narrow = window.matchMedia('(max-width: 899px)');
+    function place() {
+      const header = narrow.matches
+        && [...document.querySelectorAll('header.top, header.o-top')].find((h) => h.getClientRects().length);
+      const target = header || root;
+      if (launcher.parentElement !== target) target.appendChild(launcher);
+    }
+    place();
+    narrow.addEventListener('change', place);
+    // หน้าออเดอร์วาด #app ใหม่ทุกครั้งที่สถานะเปลี่ยน → หัวเดิมหายไปพร้อมปุ่ม ต้องใส่กลับ
+    const app = document.getElementById('app');
+    if (app) new MutationObserver(place).observe(app, { childList: true, subtree: true });
+
     function setOpen(open) {
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));

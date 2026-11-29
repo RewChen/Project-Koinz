@@ -126,3 +126,68 @@ describe('หน้าออเดอร์เมื่อการเชื่�
     assert.ok(!page.app.innerHTML.includes('Failed to fetch'));
   });
 });
+
+// ---------- ปุ่มแชท ----------
+async function openChat({ narrow }) {
+  const node = (extra = {}) => ({
+    parentElement: null, hidden: false, textContent: '',
+    appendChild(child) { child.parentElement = this; },
+    setAttribute() {}, addEventListener() {}, focus() {},
+    ...extra,
+  });
+  const header = (visible) => node({ visible, getClientRects() { return this.visible ? [{}] : []; } });
+  // order.html มีหัวสองแบบในหน้าเดียว (มือถือ/คอม) เห็นทีละแบบ
+  const headers = [header(false), header(true)];
+  const launcher = node();
+  const root = node({
+    querySelector: (sel) => (sel === '.chat-launch' ? launcher : node()),
+    set innerHTML(_) { launcher.parentElement = this; },
+  });
+  const media = { matches: narrow, addEventListener(_, fn) { this.change = fn; } };
+  let redraw;
+  const ctx = vm.createContext({
+    window: { matchMedia: () => media },
+    URLSearchParams, location: { search: '' },
+    fetch: async () => ({ ok: true, json: async () => ({ shopLineUrl: 'https://line.me/x' }) }),
+    MutationObserver: class { constructor(fn) { redraw = fn; } observe() {} },
+    document: {
+      readyState: 'complete',
+      body: node(),
+      createElement: () => root,
+      querySelectorAll: () => headers,
+      getElementById: () => node(),
+      addEventListener() {},
+    },
+  });
+  vm.runInContext(script('chat-button.js'), ctx);
+  await settle();
+  return {
+    launcher, root, headers,
+    resize(isNarrow) { media.matches = isNarrow; media.change(); },
+    redraw: () => redraw(),
+  };
+}
+
+describe('ปุ่มแชทไม่บังเนื้อหาบนจอแคบ', () => {
+  test('จอแคบ: ย้ายเข้าแถบหัวที่มองเห็น', async () => {
+    const chat = await openChat({ narrow: true });
+    assert.equal(chat.launcher.parentElement, chat.headers[1]);
+  });
+
+  test('จอกว้าง: ลอยมุมล่างเหมือนเดิม · ย่อ/ขยายจอแล้วย้ายตาม', async () => {
+    const chat = await openChat({ narrow: false });
+    assert.equal(chat.launcher.parentElement, chat.root);
+    chat.resize(true);
+    assert.equal(chat.launcher.parentElement, chat.headers[1]);
+    chat.resize(false);
+    assert.equal(chat.launcher.parentElement, chat.root);
+  });
+
+  test('หน้าวาดหัวใหม่ (สถานะออเดอร์เปลี่ยน): ปุ่มตามไปหัวใหม่', async () => {
+    const chat = await openChat({ narrow: true });
+    chat.headers[1].visible = false;
+    chat.headers[0].visible = true;
+    chat.redraw();
+    assert.equal(chat.launcher.parentElement, chat.headers[0]);
+  });
+});
