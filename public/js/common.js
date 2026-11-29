@@ -69,6 +69,14 @@ const remember = {
   lastGame() {
     try { return localStorage.getItem('koinz_last_game') || ''; } catch { return ''; }
   },
+  // ออกจากระบบแล้ว คนใช้เครื่องต่อต้องไม่เห็น UID ที่จำไว้ (รายการออเดอร์จัดการแยกที่ myOrders)
+  clear() {
+    try {
+      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        .filter((k) => k.startsWith('koinz_') && k !== 'koinz_orders' && k !== 'koinz_claim_skip')
+        .forEach((k) => localStorage.removeItem(k));
+    } catch { /* ไม่มี localStorage */ }
+  },
 };
 
 const STATUS = {
@@ -157,7 +165,11 @@ function safeNext(raw) {
 const loginHref = (page = 'login.html') =>
   memberSite.remote ? memberSite.url(page) : `${page}?next=${encodeURIComponent(location.pathname + location.search)}`;
 
-// เก็บออเดอร์ของลูกค้าไว้ในเครื่อง เพื่อกลับมาดูสถานะได้
+// ลิงก์หน้าออเดอร์ — ไม่ส่ง token = เปิดด้วย session ของเจ้าของออเดอร์
+const orderPageHref = (id, token) =>
+  `order.html?id=${encodeURIComponent(id)}${token ? `&t=${encodeURIComponent(token)}` : ''}`;
+
+// เก็บออเดอร์ของ guest ไว้ในเครื่อง เพื่อกลับมาดูสถานะได้ (ออเดอร์ของสมาชิกอยู่ในบัญชี ไม่เก็บที่นี่)
 const myOrders = {
   list() {
     try { return JSON.parse(localStorage.getItem('koinz_orders') || '[]'); } catch { return []; }
@@ -166,6 +178,12 @@ const myOrders = {
     try {
       const list = [o, ...this.list().filter((x) => x.id !== o.id)].slice(0, 20);
       localStorage.setItem('koinz_orders', JSON.stringify(list));
+    } catch { /* ignore */ }
+  },
+  forget(ids) {
+    try {
+      const gone = new Set(ids);
+      localStorage.setItem('koinz_orders', JSON.stringify(this.list().filter((x) => !gone.has(x.id))));
     } catch { /* ignore */ }
   },
 };
