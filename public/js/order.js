@@ -279,6 +279,7 @@ function refundHtml(o) {
       <section class="o-bottom">
         ${line ? `<a class="btn btn-red" href="${esc(line)}" target="_blank" rel="noopener">ติดต่อร้านทาง LINE</a>` : ''}
         ${again}
+        ${refunded ? '' : '<a class="policy-link" href="refund.html">ดูนโยบายคืนเงิน</a>'}
       </section>
     </div>`;
 }
