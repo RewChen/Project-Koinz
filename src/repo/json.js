@@ -13,6 +13,38 @@ function appendAuditSync(entries) {
   });
 }
 
+// ---------- กระเป๋าเงิน (เงินเป็นสตางค์) ----------
+const walletBalanceSync = (userId) => store.read('wallets', []).find((w) => w.userId === userId)?.balanceSatang ?? 0;
+
+// → { entry, balance, applied } · (source, ref) ซ้ำ → รายการเดิม applied: false · ยอดจะติดลบ → throw INSUFFICIENT_FUNDS
+// ตรวจทุกอย่างก่อนเขียน จึงถ้า throw จะไม่มีไฟล์ไหนเปลี่ยน
+function applyWalletEntrySync(e) {
+  const entries = store.read('wallet_entries', []);
+  const dup = entries.find((x) => x.source === e.source && x.ref === e.ref);
+  if (dup) return { entry: dup, balance: walletBalanceSync(e.userId), applied: false };
+  const after = walletBalanceSync(e.userId) + e.amountSatang;
+  if (after < 0) {
+    const err = new Error('INSUFFICIENT_FUNDS');
+    err.code = 'INSUFFICIENT_FUNDS';
+    throw err;
+  }
+  const at = e.createdAt || new Date().toISOString();
+  const entry = {
+    id: (entries.at(-1)?.id || 0) + 1,
+    userId: e.userId, amountSatang: e.amountSatang, balanceAfter: after, source: e.source, ref: e.ref,
+    orderId: e.orderId ?? null, note: e.note || '', actor: e.actor, createdAt: at,
+  };
+  store.update('wallet_entries', [], (list) => {
+    list.push(entry);
+  });
+  store.update('wallets', [], (list) => {
+    const w = list.find((x) => x.userId === e.userId);
+    if (w) Object.assign(w, { balanceSatang: after, updatedAt: at });
+    else list.push({ userId: e.userId, balanceSatang: after, updatedAt: at });
+  });
+  return { entry, balance: after, applied: true };
+}
+
 module.exports = {
   kind: 'json',
   async init() {},
@@ -67,11 +99,13 @@ module.exports = {
     return out;
   },
   // apply(orderปัจจุบัน|null) → { patch, history, audit } หรือ throw — ทั้งหมดในจังหวะเดียว
-  async transitionOrder(id, apply) {
+  // walletEntry (ถ้ามี): ตัด/คืนยอดเงินก่อนบันทึกออเดอร์ — ยอดไม่พอ = throw และออเดอร์ไม่เปลี่ยน
+  async transitionOrder(id, apply, walletEntry = null) {
     let auditEntry;
     const order = store.update('orders', [], (list) => {
       const cur = list.find((o) => o.id === id) || null;
       const { patch, history, audit } = apply(cur ? structuredClone(cur) : null);
+      if (walletEntry) applyWalletEntrySync({ ...walletEntry, createdAt: history.at });
       Object.assign(cur, patch);
       cur.history = [...(cur.history || []), history];
       auditEntry = audit;
@@ -340,6 +374,66 @@ module.exports = {
       o.userId = userId;
       return true;
     });
+  },
+
+  // ---------- กระเป๋าเงิน (เงินเป็นสตางค์) ----------
+  async getWalletBalance(userId) {
+    return walletBalanceSync(userId);
+  },
+  async listWalletEntries(userId, limit = 50) {
+    const all = store.read('wallet_entries', []);
+    const out = [];
+    for (let i = all.length - 1; i >= 0 && out.length < limit; i--) if (all[i].userId === userId) out.push(all[i]);
+    return out;
+  },
+  async applyWalletEntry(entry) {
+    return applyWalletEntrySync(entry);
+  },
+  // หลังบ้าน: q ว่าง = ทุกบัญชีที่มีกระเป๋าเงิน · มี q = ค้นจากอีเมล (รวมบัญชีที่ยังไม่เคยเติม)
+  async listWallets({ q = '', limit = 100 } = {}) {
+    const wallets = new Map(store.read('wallets', []).map((w) => [w.userId, w]));
+    const needle = q.toLowerCase();
+    return store
+      .read('users', [])
+      .filter((u) => !u.deletedAt && (needle ? u.email.toLowerCase().includes(needle) : wallets.has(u.id)))
+      .map((u) => {
+        const w = wallets.get(u.id);
+        return { userId: u.id, email: u.email, balanceSatang: w?.balanceSatang ?? 0, updatedAt: w?.updatedAt ?? null };
+      })
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.email.localeCompare(b.email))
+      .slice(0, limit);
+  },
+  async walletTotal() {
+    return store.read('wallets', []).reduce((sum, w) => sum + w.balanceSatang, 0);
+  },
+
+  // ---------- คำขอเติมเงิน ----------
+  async insertTopup(t) {
+    store.update('topups', [], (list) => {
+      list.push({ amountSatang: null, reason: '', secret: null, ...t });
+    });
+    return t;
+  },
+  async getTopup(id) {
+    return store.read('topups', []).find((t) => t.id === id) || null;
+  },
+  // อัปเดตเฉพาะเมื่อสถานะปัจจุบันอยู่ใน fromStatuses → รายการใหม่ หรือ null
+  async updateTopup(id, patch, fromStatuses = null) {
+    return store.update('topups', [], (list) => {
+      const t = list.find((x) => x.id === id);
+      if (!t || (fromStatuses && !fromStatuses.includes(t.status))) return null;
+      for (const k of ['status', 'amountSatang', 'reason', 'secret', 'updatedAt']) if (k in patch) t[k] = patch[k];
+      return structuredClone(t);
+    });
+  },
+  async listTopups({ status = '', limit = 100 } = {}) {
+    const emails = new Map(store.read('users', []).map((u) => [u.id, u.email]));
+    const all = store.read('topups', []);
+    const out = [];
+    for (let i = all.length - 1; i >= 0 && out.length < limit; i--) {
+      if (!status || all[i].status === status) out.push({ ...all[i], email: emails.get(all[i].userId) || '' });
+    }
+    return out;
   },
 };
 

@@ -71,6 +71,10 @@ const config = {
   // แจ้งเตือนแอดมิน (Discord / Slack webhook)
   adminAlertWebhook: str(env.ADMIN_ALERT_WEBHOOK),
 
+  // เติมเงินเข้ากระเป๋าด้วยซองอั่งเปา TrueMoney (API ไม่ทางการ — ปิดได้โดยเว้นเบอร์ว่าง)
+  trueMoneyGiftPhone: str(env.TRUEMONEY_GIFT_PHONE).replace(/[\s-]/g, ''),
+  trueMoneyGiftApiUrl: str(env.TRUEMONEY_GIFT_API_URL, 'https://gift.truemoney.com').replace(/\/+$/, ''),
+
   // ความปลอดภัย / deploy
   frontendOrigins: str(env.FRONTEND_ORIGIN)
     .split(',')
@@ -111,6 +115,9 @@ config.isProduction = config.nodeEnv === 'production';
 config.lookupEnabled = !!config.lookupApiUrl || config.lookupMock;
 config.autoFulfill = !!(config.supplierApiUrl && config.supplierApiKey);
 config.webhookEnabled = !!config.paymentWebhookSecret;
+config.trueMoneyGiftEnabled = !!config.trueMoneyGiftPhone;
+// ช่องทางเติมเงินที่เปิดอยู่ (หน้าเว็บแสดงเฉพาะแท็บเหล่านี้)
+config.topupMethods = [config.trueMoneyGiftEnabled && 'truemoney'].filter(Boolean);
 config.sessionSecretSet = !!config.sessionSecret;
 if (!config.sessionSecret) config.sessionSecret = crypto.randomBytes(32).toString('base64url');
 if (!config.publicUrl && config.railwayPublicDomain) config.publicUrl = `https://${config.railwayPublicDomain}`;
@@ -140,6 +147,9 @@ config.startupProblems = () => {
   }
   if (config.mailProvider && !['resend', 'log'].includes(config.mailProvider)) {
     problems.push(`MAIL_PROVIDER ต้องเป็น resend, log หรือเว้นว่าง (ตอนนี้: ${config.mailProvider})`);
+  }
+  if (config.trueMoneyGiftPhone && !/^0[0-9]{9}$/.test(config.trueMoneyGiftPhone)) {
+    problems.push('TRUEMONEY_GIFT_PHONE ต้องเป็นเบอร์มือถือ 10 หลักที่ผูก TrueMoney Wallet ของร้าน (ขึ้นต้นด้วย 0) หรือเว้นว่าง = ปิดช่องทางนี้');
   }
   if (config.mailProvider === 'resend' && !(config.resendApiKey && config.mailFrom)) {
     problems.push('MAIL_PROVIDER=resend ต้องตั้ง RESEND_API_KEY และ MAIL_FROM ด้วย');

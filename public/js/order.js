@@ -216,7 +216,7 @@ function statusSteps(o) {
   const s4 = done(['completed']);
   const rows = [
     { label: 'สร้างออเดอร์', time: o.createdAt, state: 'done' },
-    { label: 'แจ้งโอนแล้ว', time: (done(['paid_pending_review', 'paid']) || s2 || {}).at, state: s2 ? 'done' : 'todo' },
+    { label: o.paidWith === 'wallet' ? 'จ่ายด้วยยอดเงินแล้ว' : 'แจ้งโอนแล้ว', time: (done(['paid_pending_review', 'paid']) || s2 || {}).at, state: s2 ? 'done' : 'todo' },
     { label: 'ร้านกำลังเติม', time: (done(['processing']) || {}).at, state: s3 ? 'done' : 'todo' },
     { label: 'เติมสำเร็จ', time: s4 && s4.at, state: s4 ? 'done' : 'todo' },
   ];

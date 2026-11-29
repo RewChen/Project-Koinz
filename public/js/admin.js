@@ -78,7 +78,7 @@ document.querySelectorAll('[data-tab]').forEach((b) =>
   b.addEventListener('click', () => {
     document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b));
     flash('');
-    b.dataset.tab === 'orders' ? showOrders() : showGames();
+    ({ orders: showOrders, wallets: showWallets, games: showGames }[b.dataset.tab] || showOrders)();
   })
 );
 
@@ -154,7 +154,11 @@ function actionsFor(o) {
     case 'processing':
       return auto ? [['เติมใหม่', 'retry', 'primary'], ['เติมสำเร็จ', 'status:completed', '']] : [['เติมสำเร็จ', 'status:completed', 'primary']];
     case 'refund_needed':
-      return [auto ? ['เติมใหม่', 'retry', 'primary'] : ['เติมสำเร็จแล้ว', 'status:completed', 'primary'], ['คืนเงินแล้ว', 'status:refunded', 'danger']];
+      return [
+        auto ? ['เติมใหม่', 'retry', 'primary'] : ['เติมสำเร็จแล้ว', 'status:completed', 'primary'],
+        // จ่ายด้วยยอดเงิน → คืนเข้ายอดเงินให้ทันที · จ่ายด้วย QR → แอดมินโอนคืนเองแล้วกด "คืนเงินแล้ว"
+        o.paidWith === 'wallet' ? ['คืนเข้ายอดเงิน', 'refund-wallet', 'danger'] : ['คืนเงินแล้ว', 'status:refunded', 'danger'],
+      ];
     default:
       return [];
   }
@@ -217,8 +221,10 @@ async function runAction(btn, note = '') {
   const [kind, status] = btn.dataset.act.split(':');
   btn.disabled = true;
   await guarded(async () => {
-    const url = `/api/admin/orders/${encodeURIComponent(id)}/${kind === 'retry' ? 'retry' : 'status'}`;
-    const r = await api(url, { method: 'POST', headers: auth(), body: kind === 'retry' ? { note } : { status, note } });
+    const path = { retry: 'retry', 'refund-wallet': 'refund-wallet' }[kind] || 'status';
+    const url = `/api/admin/orders/${encodeURIComponent(id)}/${path}`;
+    const r = await api(url, { method: 'POST', headers: auth(), body: kind === 'status' ? { status, note } : { note } });
+    if (kind === 'refund-wallet') return flash(`${id}: คืนเข้ายอดเงินลูกค้าแล้ว (ยอดคงเหลือ ${baht(r.balance)})`, true);
     flash(r.autoFulfillQueued
       ? `${id}: ${kind === 'retry' ? 'สั่งเติมใหม่แล้ว' : ST[status]} — ระบบกำลังเติมอัตโนมัติ`
       : `${id}: เปลี่ยนเป็น "${ST[status]}" แล้ว`, true);
@@ -297,6 +303,151 @@ async function openDetail(id) {
     b.dataset.id = id;
     b.dataset.act = 'status:' + $('#d-status').value;
     runAction(b, $('#d-note').value);
+  });
+}
+
+// ---------- ยอดเงินลูกค้า ----------
+const SOURCE = { order: 'จ่ายออเดอร์', refund: 'คืนเงินออเดอร์', admin: 'แอดมินปรับยอด', truemoney: 'ซองอั่งเปา TrueMoney' };
+let walletUser = null; // { userId, email }
+
+async function showWallets() {
+  openId = null;
+  walletUser = null;
+  $('#tab').innerHTML = `
+    <section class="panel w-pending" id="w-pending" aria-labelledby="w-pending-title" hidden></section>
+    <div class="wallet-admin">
+      <section class="panel" aria-labelledby="w-find">
+        <h2 id="w-find">ค้นหาลูกค้า</h2>
+        <p class="muted w-total">ยอดเงินลูกค้ารวม <b id="w-total">–</b> (ร้านต้องให้บริการตามยอดนี้)</p>
+        <div class="capsule">${ICON.search()}<label for="wq" class="sr-only">อีเมลลูกค้า</label>
+          <input id="wq" type="search" placeholder="ค้นจากอีเมล (ว่าง = บัญชีที่มียอดเงิน)"></div>
+        <div class="w-list" id="w-list"></div>
+      </section>
+      <section class="panel" id="w-detail" aria-labelledby="w-detail-title" hidden></section>
+    </div>`;
+  let debounce;
+  $('#wq').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(loadWallets, 300); });
+  loadWallets();
+  loadPendingTopups();
+}
+
+// การเติมเงินที่ระบบภายนอกตอบไม่ชัด (เช่น TrueMoney ไม่ตอบ) — ลองใหม่ หรือปฏิเสธ
+const METHOD = { truemoney: 'ซองอั่งเปา TrueMoney' };
+async function loadPendingTopups() {
+  await guarded(async () => {
+    const list = await api('/api/admin/topups', { headers: auth() });
+    const box = $('#w-pending');
+    if (!box) return;
+    box.hidden = !list.length;
+    if (!list.length) return;
+    box.innerHTML = `
+      <h2 id="w-pending-title">การเติมเงินที่ต้องตรวจด้วยมือ (${list.length})</h2>
+      <p class="muted w-total">ระบบตรวจเองไม่ได้ — ตรวจในแอป TrueMoney ของร้านว่าเงินเข้าหรือยัง: เข้าแล้วแต่ยอดลูกค้ายังไม่ขึ้น ให้ "ลองอีกครั้ง" ถ้ายังไม่ขึ้นให้ปฏิเสธแล้วปรับยอดด้วยมือ</p>
+      <ul class="w-entries">${list.map((t) => `
+        <li><span>${esc(t.id)} · ${esc(t.email)}<small>${esc(METHOD[t.method] || t.method)} · ${esc(thaiTime(t.createdAt))}${t.reason ? ` · ${esc(t.reason)}` : ''}</small></span>
+          <span class="w-acts">
+            <button type="button" class="act primary" data-topup="retry" data-id="${esc(t.id)}">ลองอีกครั้ง</button>
+            <button type="button" class="act" data-topup="reject" data-id="${esc(t.id)}">ปฏิเสธ</button>
+          </span></li>`).join('')}
+      </ul>`;
+    box.querySelectorAll('[data-topup]').forEach((b) => b.addEventListener('click', () => topupAction(b)));
+  });
+}
+
+async function topupAction(btn) {
+  // ปฏิเสธต้องกดซ้ำภายใน 4 วินาที (เหมือนปุ่มอันตรายอื่น)
+  if (btn.dataset.topup === 'reject' && !btn.dataset.armed) {
+    btn.dataset.armed = '1';
+    btn.textContent = 'กดอีกครั้งเพื่อปฏิเสธ';
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'ปฏิเสธ'; }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  const id = btn.dataset.id;
+  await guarded(async () => {
+    try {
+      const r = await api(`/api/admin/topups/${encodeURIComponent(id)}/${btn.dataset.topup}`, { method: 'POST', headers: auth(), body: {} });
+      if (btn.dataset.topup === 'reject') flash(`${id}: ปฏิเสธแล้ว`, true);
+      else if (r.status === 'credited') flash(`${id}: เติมเข้ายอดเงินแล้ว ${baht(r.amount)}`, true);
+      else if (r.status === 'rejected') flash(`${id}: TrueMoney ปฏิเสธซองนี้ — ${r.message}`);
+      else flash(`${id}: TrueMoney ยังไม่ตอบ ลองใหม่ภายหลัง`);
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      flash(e.message);
+    }
+  });
+  await Promise.all([loadPendingTopups(), loadWallets()]);
+}
+
+async function loadWallets() {
+  await guarded(async () => {
+    const r = await api('/api/admin/wallets?' + new URLSearchParams({ q: $('#wq').value.trim() }), { headers: auth() });
+    if (!$('#w-list')) return;
+    $('#w-total').textContent = baht(r.total);
+    $('#w-list').innerHTML = r.wallets.length
+      ? r.wallets.map((w) => `
+        <button type="button" class="w-row" data-user="${esc(w.userId)}" data-email="${esc(w.email)}" aria-pressed="${walletUser && walletUser.userId === w.userId}">
+          <span>${esc(w.email)}<small>${w.updatedAt ? `เคลื่อนไหวล่าสุด ${esc(thaiTime(w.updatedAt))}` : 'ยังไม่เคยมียอดเงิน'}</small></span>
+          <b>${baht(w.balance)}</b>
+        </button>`).join('')
+      : '<p class="empty">ไม่พบบัญชี</p>';
+    document.querySelectorAll('.w-row').forEach((b) => b.addEventListener('click', () => {
+      walletUser = { userId: b.dataset.user, email: b.dataset.email };
+      document.querySelectorAll('.w-row').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      loadWalletDetail();
+    }));
+  });
+}
+
+async function loadWalletDetail() {
+  const box = $('#w-detail');
+  if (!box || !walletUser) return;
+  await guarded(async () => {
+    const d = await api(`/api/admin/wallets/${encodeURIComponent(walletUser.userId)}`, { headers: auth() });
+    box.hidden = false;
+    box.innerHTML = `
+      <h2 id="w-detail-title">${esc(d.email)}</h2>
+      <p class="w-balance">ยอดคงเหลือ <b>${baht(d.balance)}</b></p>
+      <form id="w-adjust" class="w-adjust" novalidate>
+        <h3>ปรับยอดด้วยมือ</h3>
+        <label for="w-amt">จำนวน (บาท — ใส่ติดลบเพื่อหัก)</label>
+        <input id="w-amt" inputmode="decimal" autocomplete="off" placeholder="เช่น 50 หรือ -20">
+        <label for="w-reason">เหตุผล (จำเป็น · บันทึกใน audit)</label>
+        <input id="w-reason" maxlength="200" autocomplete="off" placeholder="เช่น ชดเชยออเดอร์ล่าช้า">
+        <p class="error" id="w-err" role="alert"></p>
+        <button class="btn btn-red btn-sm" type="submit">บันทึกการปรับยอด</button>
+      </form>
+      <h3>ประวัติรายการ</h3>
+      ${d.entries.length ? `<ul class="w-entries">${d.entries.map((e) => `
+        <li><span>${esc(SOURCE[e.source] || e.source)}${e.note ? ` · ${esc(e.note)}` : ''}<small>${esc(thaiTime(e.createdAt))}${e.orderId ? ` · ${esc(e.orderId)}` : ''}</small></span>
+          <b class="${e.amount > 0 ? 'plus' : ''}">${e.amount > 0 ? '+' : '−'}${baht(Math.abs(e.amount))}</b></li>`).join('')}</ul>`
+        : '<p class="empty">ยังไม่มีรายการ</p>'}`;
+    $('#w-adjust').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      adjustWallet();
+    });
+  });
+}
+
+async function adjustWallet() {
+  const err = $('#w-err');
+  err.textContent = '';
+  const amount = Number($('#w-amt').value.trim().replace(/,/g, ''));
+  const reason = $('#w-reason').value.trim();
+  if (!Number.isFinite(amount) || amount === 0) return (err.textContent = 'ใส่จำนวนเงิน เช่น 50 หรือ -20');
+  if (reason.length < 3) return (err.textContent = 'กรุณาใส่เหตุผลการปรับยอด');
+  await guarded(async () => {
+    try {
+      const r = await api(`/api/admin/wallets/${encodeURIComponent(walletUser.userId)}/adjust`, {
+        method: 'POST', headers: auth(), body: { amount, reason },
+      });
+      flash(`${walletUser.email}: ปรับยอดแล้ว (คงเหลือ ${baht(r.balance)})`, true);
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      err.textContent = e.message;
+      return;
+    }
+    await Promise.all([loadWallets(), loadWalletDetail()]);
   });
 }
 

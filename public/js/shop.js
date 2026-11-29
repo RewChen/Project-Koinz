@@ -6,6 +6,9 @@ let idemKey = null;          // ใช้ซ้ำเมื่อกดจ่า
 let nickname = null;         // ผลตรวจชื่อในเกม { nickname, mock }
 let rememberedUsed = false;  // กรอก UID ล่าสุดให้อัตโนมัติ
 let savedPlayers = new Map(); // ล็อกอินอยู่: UID ที่บันทึกในบัญชี (ใช้ก่อน localStorage)
+let walletBalance = null;     // ล็อกอินอยู่: ยอดเงินในบัญชี (บาท) · null = ไม่แสดงตัวเลือกจ่ายด้วยยอดเงิน
+let payWith = null;           // 'wallet' | 'qr'
+let payChosen = false;        // ลูกค้ากดเลือกเองแล้ว (ยังไม่เลือก = ระบบเลือกให้ตามยอดทุกครั้งที่เปลี่ยนแพ็ก)
 
 const fieldId = (f) => 'f-' + f.name;
 
@@ -73,6 +76,67 @@ function updateSelection() {
   renderPile($('#pile'), selected ? pileLevel(game.packages, selected.id) : 1, label);
   $('#summary').textContent = selected ? `${selected.name} · ${game.name}` : 'ยังไม่ได้เลือกแพ็กเกจ';
   $('#total').textContent = baht(selected ? selected.price : 0);
+  renderPayWith();
+}
+
+// ---------- วิธีจ่าย (สมาชิก): ยอดเงินในบัญชี หรือ QR พร้อมเพย์ ----------
+const walletEnough = () => walletBalance !== null && selected && walletBalance >= selected.price;
+const usingWallet = () => payWith === 'wallet' && walletEnough();
+
+function renderPayWith() {
+  const box = $('#paywith');
+  if (!box) return;
+  if (walletBalance === null || !selected) {
+    box.hidden = true;
+    return renderPayLabel();
+  }
+  const price = selected.price;
+  const enough = walletEnough();
+  if (!payChosen) payWith = enough ? 'wallet' : 'qr';
+  const walletNote = enough
+    ? `<small>คงเหลือ ${baht(walletBalance)} · หลังจ่ายเหลือ ${baht(Math.round((walletBalance - price) * 100) / 100)}</small>`
+    : `<small class="short">ยอดไม่พอ (เหลือ ${baht(walletBalance)} ขาดอีก ${baht(Math.round((price - walletBalance) * 100) / 100)})</small>`;
+  box.innerHTML = `
+    <legend>วิธีจ่าย</legend>
+    <label class="pay-opt ${enough ? '' : 'disabled'}">
+      <input type="radio" name="paywith" value="wallet" ${usingWallet() ? 'checked' : ''} ${enough ? '' : 'disabled'}>
+      <span class="po-text"><span>จ่ายด้วยยอดเงิน</span>${walletNote}</span>
+      ${enough ? '<span class="po-tag">ทันที</span>' : '<a class="btn-fill" href="wallet.html">เติมเงิน</a>'}
+    </label>
+    <label class="pay-opt">
+      <input type="radio" name="paywith" value="qr" ${usingWallet() ? '' : 'checked'}>
+      <span class="po-text"><span>สแกน QR พร้อมเพย์</span><small>โอนจากแอปธนาคาร แล้วกด "ฉันโอนเงินแล้ว"</small></span>
+    </label>`;
+  box.hidden = false;
+  box.querySelectorAll('input[name=paywith]').forEach((r) => r.addEventListener('change', () => {
+    payWith = r.value;
+    payChosen = true;
+    renderPayLabel();
+  }));
+  renderPayLabel();
+}
+
+// ปุ่มจ่ายบอกให้ชัดว่าจะตัดยอดเงิน (ปุ่มคอม: ข้อความ · ปุ่มกลมมือถือ: aria-label)
+function renderPayLabel() {
+  const label = usingWallet() ? `จ่าย ${baht(selected.price)} ด้วยยอดเงิน` : 'ไปชำระเงิน';
+  const desk = $('.co-pay [type=submit]');
+  if (desk && desk.firstChild && desk.firstChild.nodeType === Node.TEXT_NODE) desk.firstChild.textContent = label + ' ';
+  const round = $('.go-round');
+  if (round) round.setAttribute('aria-label', usingWallet() ? label : 'ไปหน้าชำระเงิน');
+}
+
+async function loadWallet() {
+  try {
+    walletBalance = (await api('/api/me/wallet')).balance;
+  } catch {
+    walletBalance = null; // ดึงยอดไม่ได้ → จ่ายด้วย QR แบบเดิม
+  }
+  const link = $('#wallet-link');
+  if (walletBalance !== null) {
+    link.textContent = `ยอดเงิน ${baht(walletBalance)}`;
+    link.hidden = false;
+  }
+  renderPayWith();
 }
 
 // ---------- ช่องข้อมูลผู้เล่น ----------
@@ -247,6 +311,18 @@ $('#checkout').addEventListener('submit', async (e) => {
       remember.set(game.slug, game.fields, inputs);
       myOrders.add({ id, token, gameName: game.name, packageName: selected.name, gameSlug: game.slug });
     }
+    // จ่ายด้วยยอดเงิน: ตัดยอดทันที แล้วไปหน้าสถานะ (ไม่ผ่าน = ออเดอร์ยังรอจ่าย กดใหม่ได้ออเดอร์เดิม เพราะใช้ idemKey เดิม)
+    if (usingWallet()) {
+      try {
+        await api(`/api/orders/${encodeURIComponent(id)}/pay-wallet`, { method: 'POST', body: {} });
+      } catch (payErr) {
+        if (payErr.status === 401) return goLogin(inputs);
+        await loadWallet();
+        $('#co-err').textContent = payErr.message;
+        buttons.forEach((b) => (b.disabled = false));
+        return;
+      }
+    }
     location.href = orderPageHref(id, owned ? '' : token);
   } catch (ex) {
     if (ex.status === 401) return goLogin(inputs); // session หมดอายุระหว่างเลือก
@@ -287,6 +363,7 @@ const memberReady = memberStatus().then(async (member) => {
     return;
   }
   showAccountOrders(); // ไม่ต้องรอ: หน้าเลือกเกมขึ้นได้ก่อน
+  loadWallet();
   link.textContent = 'บัญชีของฉัน';
   link.href = 'account.html';
   const list = await api('/api/me/players').catch(() => []);

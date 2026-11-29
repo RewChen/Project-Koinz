@@ -862,3 +862,91 @@ a.contact-card:hover { color: var(--ink); background: var(--row-hi); }
   .o-top .order-ref { margin-left: auto; }
   .o-top .chat-launch { margin-left: 8px; }
 }
+
+/* ---------- กระเป๋าเงิน (wallet.html, หน้าเติมเกม, หลังบ้าน) — ดีไซน์ canvas "Koinz — กระเป๋าเงิน" ---------- */
+.wallet-main { display: flex; flex-direction: column; gap: 18px; padding: 14px 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
+.wallet-main h1 { font-size: 24px; }
+.wallet-main h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.balance-card { background: var(--ink); color: var(--on-dark); border-radius: 24px; padding: 20px 22px; display: grid; gap: 4px; }
+.balance-card p { font-size: 13px; font-weight: 500; }
+.balance-card b { font-size: 34px; font-weight: 700; line-height: 1.15; }
+.balance-card small { font-size: 13px; }
+.w-history { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+.w-history li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+.w-history li:last-child { border-bottom: 0; }
+.w-history span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; font-weight: 500; }
+.w-history small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.w-history b, .w-entries b { font-size: 15px; white-space: nowrap; }
+.w-history b.plus, .w-entries b.plus { color: var(--green); }
+.w-note { font-size: 13px; color: var(--muted); }
+
+/* วิธีจ่ายในหน้าเติมเกม (สมาชิกเท่านั้น) */
+.paywith { grid-area: payw; border: 0; margin: 0; padding: 0 8px; display: grid; gap: 8px; }
+.paywith legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 6px; }
+.pay-opt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); cursor: pointer; }
+.pay-opt:has(input:checked) { border: 2px solid var(--ink); padding: 11px 13px; }
+.pay-opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); flex: none; }
+.pay-opt .po-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.pay-opt small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.pay-opt small.short { color: var(--red-ink); font-weight: 500; }
+.pay-opt .po-tag { font-size: 12px; font-weight: 600; background: var(--green-soft); color: var(--green); border-radius: 999px; padding: 4px 10px; flex: none; }
+.pay-opt.disabled { cursor: default; }
+.pay-opt.disabled .po-text > span { color: var(--muted); }
+
+/* หลังบ้าน: ยอดเงินลูกค้า */
+.wallet-admin { display: grid; gap: 16px; align-items: start; }
+.wallet-admin .capsule { margin: 10px 0; }
+.w-total { font-size: 13px; }
+.w-list { display: grid; gap: 6px; }
+.w-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--card); color: var(--ink); text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+.w-row[aria-pressed="true"] { border-color: var(--ink); }
+.w-row span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.w-row small { font-size: 12px; color: var(--muted); }
+.w-balance { font-size: 14px; color: var(--ink-2); margin: 4px 0 12px; }
+.w-balance b { font-size: 22px; color: var(--ink); }
+.w-adjust { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); margin-bottom: 12px; }
+.w-adjust h3, .wallet-admin h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.w-adjust label { font-size: 13px; color: var(--ink-2); }
+.w-adjust input { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; font: inherit; font-size: 14px; background: var(--card); color: var(--ink); }
+.w-adjust .btn { justify-self: start; display: inline-flex; margin-top: 4px; }
+.w-entries { list-style: none; margin: 0; padding: 0; }
+.w-entries li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.w-entries li span { display: flex; flex-direction: column; min-width: 0; }
+.w-entries small { font-size: 12px; color: var(--muted); }
+
+@media (min-width: 900px) {
+  .wallet-main h1 { font-size: 40px; }
+  .wallet-grid { display: flex; gap: 28px; align-items: flex-start; }
+  .wallet-grid > * { flex: 1 1 0; min-width: 0; }
+  .balance-card { border-radius: 28px; padding: 28px; }
+  .balance-card b { font-size: 48px; }
+  .wallet-admin { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+}
+.paywith[hidden] { display: none; }
+.checkout:has(.paywith:not([hidden])) { grid-template-areas: "sum" "fields" "help" "payw"; }
+@media (min-width: 900px) {
+  .checkout:has(.paywith:not([hidden])) { grid-template-areas: "fields fields" "help help" "payw payw" "sum pay"; }
+  .paywith { padding: 0; margin: 4px 0 18px; }
+}
+@media (max-width: 899px) {
+  /* มือถือตอนล็อกอิน: หัวมีที่ไม่พอ → "ออเดอร์ของฉัน" (แค่เลื่อนลงในหน้าเดียวกัน) หลบให้ลิงก์ยอดเงิน ตามดีไซน์ */
+  .navlinks:has(#wallet-link:not([hidden])) a[href="#mine"] { display: none; }
+}
+.w-pending { margin-bottom: 16px; }
+.w-pending h2 { font-size: 16px; }
+.w-acts { display: flex; flex-direction: row !important; gap: 6px; flex: none; }
+/* เติมเงินเข้ากระเป๋า (wallet.html) */
+.wallet-col { display: grid; gap: 16px; align-content: start; }
+.topup-card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 18px; display: grid; gap: 12px; }
+.topup-card h2 { margin: 0; }
+.tm-steps { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
+.tm-steps b { color: var(--ink); }
+.tm-label { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tm-msg { margin: 0; border-radius: 14px; padding: 12px 14px; font-size: 13px; font-weight: 500; }
+.tm-msg.bad { background: var(--red-soft); color: var(--red-ink); }
+.tm-msg.info { background: var(--info-bg); color: var(--info-fg); }
+.topup-done { justify-items: center; text-align: center; gap: 10px; padding: 26px 20px; }
+.topup-done:focus { outline: none; }
+.topup-done .btn { width: 100%; justify-content: center; }
+.ok-ring { width: 64px; height: 64px; border-radius: 999px; background: var(--green-soft); color: var(--green); display: grid; place-items: center; }
+.ok-amount { font-size: 28px; font-weight: 700; color: var(--green); }

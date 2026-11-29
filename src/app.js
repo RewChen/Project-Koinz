@@ -9,6 +9,9 @@ const orders = require('./orders');
 const adapters = require('./adapters');
 const security = require('./security');
 const jobs = require('./jobs');
+const repo = require('./repo');
+const wallet = require('./wallet');
+const topups = require('./topups');
 const authRoutes = require('./auth/routes');
 const session = require('./auth/session');
 const { promptPayPayload } = require('./promptpay');
@@ -52,6 +55,7 @@ function createApp() {
       lookupEnabled: adapters.lookupEnabled(),
       autoFulfill: config.autoFulfill,
       orderTtlMinutes: config.orderTtlMinutes,
+      topupMethods: config.topupMethods, // ช่องทางเติมเงินที่เปิด (ไม่ส่งเบอร์ร้าน)
       siteBanner: config.siteBanner,
       passwordResetEnabled: config.passwordResetEnabled,
       lineLoginEnabled: config.lineLoginEnabled,
@@ -238,6 +242,24 @@ function createApp() {
     res.json({ ok: true });
   }));
 
+  // จ่ายออเดอร์ด้วยยอดเงินในบัญชี: เจ้าของออเดอร์เท่านั้น ตัดยอด + paid ในจังหวะเดียว แล้วคิวเติมเกมทำงานเองตาม event เดิม
+  app.post('/api/orders/:id/pay-wallet', security.limits.notify, security.sameOriginOnly, session.middleware, wrap(async (req, res) => {
+    if (!req.member) return fail(res, 401, 'กรุณาเข้าสู่ระบบก่อนสั่งซื้อ');
+    res.set('Cache-Control', 'no-store');
+    const order = await orders.find(req.params.id);
+    if (!order || order.userId !== req.member.user.id) return fail(res, 404, 'ไม่พบออเดอร์ หรือลิงก์ไม่ถูกต้อง');
+    try {
+      await wallet.payOrder(order, req.member.user.id);
+    } catch (e) {
+      if (e instanceof wallet.WalletError) return fail(res, e.status, e.message);
+      if (e instanceof orders.TransitionError && e.code !== 'not_found') {
+        return fail(res, 409, 'ออเดอร์นี้ชำระไปแล้ว หรือไม่อยู่ในสถานะที่จ่ายได้');
+      }
+      return sendTransitionError(res, e);
+    }
+    res.json({ ok: true, balance: await wallet.balance(req.member.user.id) });
+  }));
+
   // ---------- webhook ยืนยันการชำระเงิน ----------
   app.post('/api/webhooks/payment', wrap(async (req, res) => {
     if (!config.webhookEnabled) return fail(res, 404, 'ไม่พบ API นี้');
@@ -368,6 +390,82 @@ function createApp() {
     const { job } = await jobs.enqueueFulfill(order.id);
     await orders.audit({ orderId: order.id, action: 'retry', actor: 'admin', note: `งาน ${job.id}` });
     res.json({ ok: true, autoFulfillQueued: true, jobId: job.id });
+  }));
+
+  // ---------- ยอดเงินลูกค้า ----------
+  app.get('/api/admin/wallets', requireAdmin, wrap(async (req, res) => {
+    const list = await wallet.listWallets({ q: text(req.query.q, 100), limit: 100 });
+    res.json({ total: await wallet.total(), wallets: list.map(({ userId, email, balance, updatedAt }) => ({ userId, email, balance, updatedAt })) });
+  }));
+
+  // userId ต้องเป็นบัญชีที่มีอยู่จริง (ยังไม่ลบ)
+  async function findMember(res, userId) {
+    const user = /^[0-9a-f-]{36}$/i.test(userId) ? await repo.getUser(userId) : null;
+    if (!user) fail(res, 404, 'ไม่พบบัญชีนี้');
+    return user;
+  }
+
+  app.get('/api/admin/wallets/:userId', requireAdmin, wrap(async (req, res) => {
+    const user = await findMember(res, req.params.userId);
+    if (!user) return;
+    res.json({ userId: user.id, email: user.email, balance: await wallet.balance(user.id), entries: await wallet.history(user.id, 100) });
+  }));
+
+  app.post('/api/admin/wallets/:userId/adjust', requireAdmin, wrap(async (req, res) => {
+    const user = await findMember(res, req.params.userId);
+    if (!user) return;
+    const reason = text(req.body && req.body.reason, 200);
+    if (reason.length < 3) return fail(res, 400, 'กรุณาใส่เหตุผลการปรับยอด');
+    const amount = Number(req.body && req.body.amount);
+    let r;
+    try {
+      r = await wallet.adjust(user.id, amount, reason);
+    } catch (e) {
+      if (e instanceof wallet.WalletError) return fail(res, e.status, e.code === 'insufficient' ? 'หักเกินยอดคงเหลือของลูกค้าไม่ได้' : e.message);
+      throw e;
+    }
+    await orders.audit({ action: 'wallet_adjust', actor: 'admin', note: `${user.email} ${amount > 0 ? '+' : ''}${amount} · ${reason}` });
+    res.json({ ok: true, balance: r.balance, entry: r.entry });
+  }));
+
+  // การเติมเงินที่ระบบภายนอกตอบไม่ชัด — แอดมินลองใหม่หรือปฏิเสธ
+  const topupFail = (res, e) => {
+    if (e instanceof topups.TopupError) return fail(res, e.status, e.message);
+    throw e;
+  };
+  app.get('/api/admin/topups', requireAdmin, wrap(async (req, res) => res.json(await topups.listPending())));
+  app.post('/api/admin/topups/:id/retry', requireAdmin, wrap(async (req, res) => {
+    let r;
+    try {
+      r = await topups.retry(req.params.id);
+    } catch (e) {
+      return topupFail(res, e);
+    }
+    await orders.audit({ action: 'topup_retry', actor: 'admin', note: `${req.params.id} → ${r.status}` });
+    res.json(r);
+  }));
+  app.post('/api/admin/topups/:id/reject', requireAdmin, wrap(async (req, res) => {
+    const reason = text(req.body && req.body.reason, 200);
+    try {
+      await topups.reject(req.params.id, reason);
+    } catch (e) {
+      return topupFail(res, e);
+    }
+    await orders.audit({ action: 'topup_reject', actor: 'admin', note: `${req.params.id}${reason ? ` · ${reason}` : ''}` });
+    res.json({ ok: true });
+  }));
+
+  // ออเดอร์ที่จ่ายด้วยยอดเงินแล้วเติมไม่สำเร็จ → คืนเข้ายอดเงินของลูกค้า
+  app.post('/api/admin/orders/:id/refund-wallet', requireAdmin, wrap(async (req, res) => {
+    const order = await orders.find(req.params.id);
+    if (!order) return fail(res, 404, 'ไม่พบออเดอร์');
+    if (order.paidWith !== 'wallet' || !order.userId) return fail(res, 400, 'คืนเข้ายอดเงินได้เฉพาะออเดอร์ที่จ่ายด้วยยอดเงิน');
+    try {
+      await wallet.refundOrder(order, text(req.body && req.body.note, 200));
+    } catch (e) {
+      return sendTransitionError(res, e);
+    }
+    res.json({ ok: true, balance: await wallet.balance(order.userId) });
   }));
 
   app.get('/api/admin/games', requireAdmin, wrap(async (req, res) => res.json(await catalog.getGames())));

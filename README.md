@@ -156,6 +156,16 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 
 ทุกการเปลี่ยนสถานะผ่าน `transition()` ใน `src/orders.js` ที่เดียว: เช็คสถานะต้นทางที่อนุญาต, บันทึก `history` และ `data/audit.json` พร้อมผู้ทำ (`customer` / `admin` / `webhook` / `system`) และ push ไปยังหน้าออเดอร์ผ่าน SSE
 
+จ่ายด้วยยอดเงินในบัญชี (กระเป๋าเงิน): `pending_payment` / `expired` → `paid` ทันที (`paidWith: "wallet"`) โดยตัดยอดใน transaction เดียวกับการเปลี่ยนสถานะ — ยอดไม่พอ = ไม่มีอะไรเปลี่ยน · เติมไม่สำเร็จ (`refund_needed`) แอดมินกด "คืนเข้ายอดเงิน" → `refunded` + คืนยอด
+
+### กระเป๋าเงินสมาชิก
+
+- ยอดเงินเก็บเป็นสตางค์ ยอดคงเหลือเปลี่ยนได้ทางเดียวคือเพิ่มรายการใน `wallet_entries` (`src/wallet.js`) — ยอดติดลบไม่ได้
+- ทุกรายการมี `source` + `ref` ที่ไม่ซ้ำ (เช่น `order` + เลขออเดอร์) ส่งซ้ำกี่ครั้งก็ตัด/เติมครั้งเดียว
+- ลบบัญชีไม่ได้ขณะยังมียอดเงินเหลือ
+- ช่องทางเติมเงิน: **ซองอั่งเปา TrueMoney** (ตั้ง `TRUEMONEY_GIFT_PHONE`) — ยอดเข้าตามที่ TrueMoney บอกว่าร้านได้รับจริง · TrueMoney ตอบไม่ชัด = รายการค้าง `pending` แจ้งเตือนแอดมิน ให้ลองใหม่/ปฏิเสธในหลังบ้าน · รหัสซองเก็บเฉพาะตอนค้างแล้วลบทิ้ง
+- พร้อมเพย์ผ่าน payment gateway และบัตรเติมเงิน ยังไม่เปิด · แอดมินปรับยอดเองได้ในหลังบ้าน
+
 ## ตัวแปร .env
 
 | ตัวแปร | ค่าเริ่มต้น | คำอธิบาย |
@@ -190,6 +200,8 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `LOOKUP_API_KEY` | – | API key ของระบบตรวจชื่อ (ส่งเป็น `Authorization: Bearer`) |
 | `LOOKUP_MOCK` | `0` | `1` = ชื่อจำลอง "ผู้เล่นทดสอบ ####" สำหรับทดสอบเท่านั้น ห้ามเปิดบนร้านจริง |
 | `ADMIN_ALERT_WEBHOOK` | – | Webhook ของ Discord หรือ Slack สำหรับแจ้งเตือนแอดมิน (ไม่ตั้ง = พิมพ์ลง log) |
+| `TRUEMONEY_GIFT_PHONE` | – | เบอร์มือถือ 10 หลักที่ผูก TrueMoney Wallet ของร้าน — ลูกค้าเติมเงินเข้ากระเป๋าด้วยลิงก์ซองอั่งเปาได้ (เว้นว่าง = ปิด · ใช้ API ไม่ทางการ) |
+| `TRUEMONEY_GIFT_API_URL` | `https://gift.truemoney.com` | ที่อยู่ระบบซองอั่งเปา (เปลี่ยนเฉพาะตอนเทส) |
 | `FRONTEND_ORIGIN` | – | โดเมนหน้าร้านที่อยู่คนละที่กับ API (CORS) คั่นหลายอันด้วย `,` เช่น `https://rewchen.github.io` |
 | `TRUST_PROXY` | – | ตั้งเมื่ออยู่หลัง nginx/proxy เช่น `1` หรือ `loopback` (ให้ rate limit เห็น IP จริง) |
 | `RATE_LIMIT_OFF` | `0` | `1` = ปิด rate limit (ใช้ตอนเทสเท่านั้น) |
@@ -211,13 +223,14 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 
 | Method | Path | ใช้ทำอะไร |
 |---|---|---|
-| GET | `/api/config` | `{shopName, promptPayName, shopLineUrl, lookupEnabled, autoFulfill, orderTtlMinutes, siteBanner, passwordResetEnabled, lineLoginEnabled}` |
+| GET | `/api/config` | `{shopName, promptPayName, shopLineUrl, lookupEnabled, autoFulfill, orderTtlMinutes, topupMethods, siteBanner, passwordResetEnabled, lineLoginEnabled}` |
 | GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, currency, initial, minPrice`) |
 | GET | `/api/games/:slug` | เกม + `fields` + `packages` (ไม่มี `sku`/`cost`) |
 | POST | `/api/player/lookup` | `{gameSlug, playerInputs}` → `{nickname, mock}` · 404 ถ้ายังไม่เปิดระบบหรือไม่พบผู้เล่น · 30 ครั้ง/นาที |
 | POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token, owned: true}` (key ซ้ำของตัวเอง → `200` ออเดอร์เดิม, ของคนอื่น → `409`) · 20 ครั้ง/นาที · **ต้องล็อกอิน** (ไม่ได้ล็อกอิน → `401`) และ `Origin` ต้องเป็นเว็บเอง (ไม่งั้น `403`) · ผูกกับบัญชี + จำ UID (`owned: true` = หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) · ออเดอร์ guest เก่ายังเปิด/แจ้งโอนด้วยลิงก์ token ได้ |
 | GET | `/api/orders/:id?t=token` | ออเดอร์ + `serverTime` + `qr` (เฉพาะตอนรอโอนและยังไม่หมดเวลา) · ไม่มี `t` = ใช้ session ของสมาชิกที่เป็นเจ้าของออเดอร์แทน (หน้าบัญชี) |
 | GET | `/api/orders/:id/events?t=token` | SSE: `event: status` ทุกครั้งที่สถานะเปลี่ยน, `: ping` ทุก 25 วินาที · ไม่มี `t` = session เจ้าของ |
+| POST | `/api/orders/:id/pay-wallet` | จ่ายด้วยยอดเงินในบัญชี (เจ้าของออเดอร์ + `Origin` ของเว็บเอง) → `{ok, balance}` · ยอดไม่พอ → `409` · จ่ายแล้ว/สถานะจ่ายไม่ได้ → `409` · 10 ครั้ง/นาที |
 | POST | `/api/orders/:id/notify` | `{t, note?, lineId?}` ลูกค้าแจ้งโอน (จาก `pending_payment` หรือ `expired`) · 10 ครั้ง/นาที · ไม่มี `t` = session เจ้าของ และต้องมี `Origin` ของเว็บเอง |
 
 ### สมาชิก (cookie `koinz_sid`)
@@ -242,7 +255,9 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | POST | `/api/me/orders/claim` | `[{id, token}]` (จาก localStorage) → `{claimed: [id]}` ผูกเฉพาะที่ token ถูกและยังไม่มีเจ้าของ |
 | GET | `/api/me/players` · `/api/me/players/:gameSlug` | UID ที่บันทึกไว้ `{gameSlug, inputs, label, updatedAt}` (1 รายการต่อเกม อัปเดตทุกครั้งที่สั่งตอนล็อกอิน) |
 | DELETE | `/api/me/players/:gameSlug` | ลบ UID ที่บันทึกของเกมนั้น |
-| POST | `/api/me/delete` | `{password}` → ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, users เหลือแถวแบบไม่มีข้อมูลส่วนตัว, ออเดอร์เก่าเก็บไว้แต่ไม่ผูก |
+| POST | `/api/me/topups/truemoney` | `{link}` ลิงก์ซองอั่งเปา → `200 {status: "credited", amount, balance}` · TrueMoney ไม่ตอบ → `202 {status: "pending"}` (ร้านตรวจต่อ) · ซองใช้ไม่ได้/ลิงก์ผิด → `400` · ปิดช่องทาง → `404` · 10 ครั้ง/ชม. |
+| GET | `/api/me/wallet` | `{balance, entries}` ยอดเงินคงเหลือ (บาท) + 50 รายการล่าสุด `{id, amount, balanceAfter, source, orderId, note, createdAt}` |
+| POST | `/api/me/delete` | `{password}` → ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, users เหลือแถวแบบไม่มีข้อมูลส่วนตัว, ออเดอร์เก่าเก็บไว้แต่ไม่ผูก · ยังมียอดเงินเหลือ → `409` |
 
 ### Webhook
 
@@ -260,6 +275,12 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | GET | `/api/admin/orders?status=&q=` | ค้นจากเลขออเดอร์ / ข้อมูลผู้เล่น / contact / LINE / paymentRef (สูงสุด 500 รายการ ใหม่สุดก่อน) |
 | GET | `/api/admin/orders/:id/audit` | ประวัติทุกการเปลี่ยนสถานะ พร้อมผู้ทำ |
 | POST | `/api/admin/orders/:id/status` | `{status, note?}` → `{ok, autoFulfillQueued}` |
+| POST | `/api/admin/orders/:id/refund-wallet` | `{note?}` ออเดอร์ที่จ่ายด้วยยอดเงินและเป็น `refund_needed` → คืนเข้ายอดเงิน + `refunded` |
+| GET | `/api/admin/topups` | การเติมเงินที่ค้างตรวจ `[{id, email, method, reason, createdAt}]` |
+| POST | `/api/admin/topups/:id/retry` · `/reject` | ลองรับซองอีกครั้ง → `{status}` / ปิดรายการโดยไม่เข้ายอด `{reason?}` |
+| GET | `/api/admin/wallets?q=` | `{total, wallets: [{userId, email, balance, updatedAt}]}` · `q` = ค้นจากอีเมล (รวมบัญชีที่ยังไม่มียอด) |
+| GET | `/api/admin/wallets/:userId` | `{userId, email, balance, entries}` |
+| POST | `/api/admin/wallets/:userId/adjust` | `{amount, reason}` ปรับยอดเอง (บวก = เพิ่ม ลบ = หัก, ต้องมีเหตุผล, บันทึก audit) · หักเกินยอด → `409` |
 | POST | `/api/admin/orders/:id/retry` | สั่งเติมใหม่ผ่าน supplier (เฉพาะ `paid` / `processing` / `refund_needed`) |
 | GET / PUT | `/api/admin/games` | ดู/แก้แคตตาล็อกทั้งร้าน (ตรวจด้วย `validateGames` ก่อนบันทึก) |
 
@@ -390,7 +411,7 @@ Railway build จาก `Dockerfile` ตาม `railway.json` (ได้ stage `
 ## ขั้นต่อไป (Roadmap)
 
 - [x] ระบบสมาชิก: สมัคร / เข้าสู่ระบบ / ลืมรหัสผ่าน / บัญชีของฉัน (`AUTH_SPEC.md`)
-- [ ] กระเป๋าเงินสมาชิก (เติมเครดิตเก็บไว้)
+- [ ] กระเป๋าเงินสมาชิก — ยอดเงิน, จ่ายออเดอร์ด้วยยอดเงิน, หลังบ้านปรับยอด/คืนเข้ายอดเงิน เสร็จแล้ว · ซองอั่งเปา TrueMoney เสร็จแล้ว · พร้อมเพย์ผ่าน payment gateway และบัตรเติมเงิน ยังไม่ทำ
 - [ ] ลูกค้าอัปโหลดสลิป + ตรวจสลิปอัตโนมัติ (ส่งผลเข้า webhook ชำระเงินที่มีอยู่)
 - [ ] เชื่อม payment gateway จริง (เช่น Omise / 2C2P / GB Prime Pay) เข้ากับ `/api/webhooks/payment`
 - [x] ย้ายฐานข้อมูลไป PostgreSQL + Docker Compose + nginx (`DOCKER_SETUP.md`)

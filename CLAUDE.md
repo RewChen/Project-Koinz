@@ -18,6 +18,7 @@ db/                  migrations/*.sql (เพิ่มไฟล์ใหม่ �
 docker/              entrypoint.sh, dev-watch.js, nginx.conf, backup.sh, restore.sh
 src/catalog.js       เกม/แพ็กเกจ, publicGame() ตัด sku/cost, validateInputs(), validateGames()
 src/orders.js        สถานะ + ALLOWED, transition() = จุดเดียวที่เปลี่ยนสถานะ (history + audit + bus.emit)
+src/wallet.js        กระเป๋าเงินสมาชิก (สตางค์): credit/debit/adjust + payOrder/refundOrder (ผ่าน transition ตัด/คืนยอดใน tx เดียว) — ห้ามแก้ยอดตรง ๆ
 src/jobs.js          คิวเติมเกม data/jobs.json + retry, กวาดออเดอร์หมดอายุทุก 2 วิ
 src/adapters.js      lookupNickname, fulfillTopup, sendAlert
 src/security.js      rate limit (hit() ต่อ key), security headers + CSP/HSTS, CORS, sameOriginOnly (กัน CSRF), noStore
@@ -26,6 +27,7 @@ src/app.js           createApp(): ทุก route
 public/js/config.js  window.KOINZ_API (ค่าว่าง = โดเมนเดียวกัน) · common.js มี api(), apiUrl(), esc(), STATUS, ICON, remember, playerText(), fillShopInfo()
 public/js/pile.js    renderPile(svg, level, label) + pileLevel(packages, id) — กองเหรียญ voxel
 public/index.html    หน้าแรก + เติมเกม (?game=<slug>) · game.html เป็นแค่ redirect · order.html มี 4 มุมมองตามสถานะ
+public/wallet.html   ยอดเงิน + ประวัติ (js/wallet.js) · ดีไซน์: https://claude.ai/artifact/BFaw9f73j9PvyqciestiBh
 public/login|signup|forgot|reset|account.html  หน้าสมาชิก (โครงเปล่า วาดด้วย js/auth.js และ js/account.js) · บน GitHub Pages ส่งไปเว็บหลัก
 public/terms.html, privacy.html, refund.html, about.html  เงื่อนไข / ความเป็นส่วนตัว / คืนเงิน (ร่าง) / เกี่ยวกับร้าน — ข้อมูลร้านใส่ผ่าน data-shop-field ห้าม hardcode · สคริปต์ทุกหน้าอยู่ใน public/js/*.js (index → shop.js, order → order.js, admin → admin.js)
 test/helpers.js      startServer() (spawn server.js + โฟลเดอร์ข้อมูล/DB ชั่วคราว), fakeServer() สำหรับ supplier/lookup/alert

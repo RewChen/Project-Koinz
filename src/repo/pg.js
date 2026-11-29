@@ -61,9 +61,53 @@ function rowToOrder(r) {
     history: (r.history || []).map(rowToHistory),
   };
   if (r.paid_at) o.paidAt = iso(r.paid_at);
+  if (r.paid_with) o.paidWith = r.paid_with;
   if (r.user_id) o.userId = r.user_id; // เฉพาะออเดอร์ของสมาชิก (guest ไม่มี key นี้ เหมือนไฟล์ JSON)
   return o;
 }
+
+function rowToWalletEntry(e) {
+  return {
+    id: Number(e.id),
+    userId: e.user_id,
+    amountSatang: Number(e.amount_satang),
+    balanceAfter: Number(e.balance_after),
+    source: e.source,
+    ref: e.ref,
+    orderId: e.order_id,
+    note: e.note,
+    actor: e.actor,
+    createdAt: iso(e.created_at),
+  };
+}
+
+function rowToTopup(t) {
+  const o = {
+    id: t.id,
+    userId: t.user_id,
+    method: t.method,
+    status: t.status,
+    ref: t.ref,
+    amountSatang: t.amount_satang == null ? null : Number(t.amount_satang),
+    reason: t.reason,
+    secret: t.secret,
+    createdAt: iso(t.created_at),
+    updatedAt: iso(t.updated_at),
+  };
+  if (t.email !== undefined) o.email = t.email;
+  return o;
+}
+const TOPUP_COLUMNS = { status: 'status', amountSatang: 'amount_satang', reason: 'reason', secret: 'secret', updatedAt: 'updated_at' };
+
+// ยอดไม่พอ — wallet.js แปลงเป็นข้อความภาษาไทย
+function insufficientFunds() {
+  const e = new Error('INSUFFICIENT_FUNDS');
+  e.code = 'INSUFFICIENT_FUNDS';
+  return e;
+}
+
+// ค้นด้วย LIKE: ตัวอักษรพิเศษของ LIKE ในคำค้นให้เป็นตัวอักษรธรรมดา
+const likeEscape = (s) => String(s).replace(/[\\%_]/g, (c) => '\\' + c);
 
 function rowToAudit(a) {
   const o = { at: iso(a.at) };
@@ -143,6 +187,7 @@ const ORDER_COLUMNS = {
   supplierRef: 'supplier_ref',
   expiresAt: 'expires_at',
   paidAt: 'paid_at',
+  paidWith: 'paid_with',
   updatedAt: 'updated_at',
 };
 const JOB_COLUMNS = {
@@ -206,6 +251,35 @@ function createPgRepo(connectionString) {
     const r = await db.query(`${ORDER_SELECT} WHERE ${where} LIMIT 1`, params);
     return r.rows[0] ? rowToOrder(r.rows[0]) : null;
   };
+
+  // เพิ่มรายการในกระเป๋าเงิน (ต้องอยู่ใน transaction) → { entry, balance, applied }
+  // (source, ref) เคยบันทึกแล้ว → คืนรายการเดิม applied: false ไม่เปลี่ยนยอด · ยอดจะติดลบ → throw INSUFFICIENT_FUNDS
+  async function applyWalletEntryIn(c, e) {
+    const find = () => c.query('SELECT * FROM wallet_entries WHERE source = $1 AND ref = $2', [e.source, e.ref]);
+    const balanceOf = async () =>
+      Number((await c.query('SELECT balance_satang FROM wallets WHERE user_id = $1', [e.userId])).rows[0]?.balance_satang ?? 0);
+    let dup = (await find()).rows[0];
+    if (dup) return { entry: rowToWalletEntry(dup), balance: await balanceOf(), applied: false };
+
+    await c.query('INSERT INTO wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [e.userId]);
+    const bal = Number((await c.query('SELECT balance_satang FROM wallets WHERE user_id = $1 FOR UPDATE', [e.userId])).rows[0].balance_satang);
+    const after = bal + e.amountSatang;
+    if (after < 0) throw insufficientFunds();
+    const at = e.createdAt || new Date().toISOString();
+    const r = await c.query(
+      `INSERT INTO wallet_entries (user_id, amount_satang, balance_after, source, ref, order_id, note, actor, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (source, ref) DO NOTHING RETURNING *`,
+      [e.userId, e.amountSatang, after, e.source, e.ref, e.orderId ?? null, e.note || '', e.actor, at]
+    );
+    if (!r.rows.length) {
+      // คำขอซ้ำที่แทรกเข้ามาบันทึกไปก่อนแล้ว
+      dup = (await find()).rows[0];
+      return { entry: rowToWalletEntry(dup), balance: bal, applied: false };
+    }
+    await c.query('UPDATE wallets SET balance_satang = $2, updated_at = $3 WHERE user_id = $1', [e.userId, after, at]);
+    return { entry: rowToWalletEntry(r.rows[0]), balance: after, applied: true };
+  }
 
   async function replaceGamesWith(db, games) {
     await db.query('DELETE FROM packages');
@@ -306,11 +380,13 @@ function createPgRepo(connectionString) {
         ORDER BY o.created_at DESC, o.id DESC LIMIT $${params.length}`;
       return (await pool.query(sql, params)).rows.map(rowToOrder);
     },
-    async transitionOrder(id, apply) {
+    // walletEntry (ถ้ามี): ตัด/คืนยอดเงินใน transaction เดียวกับการเปลี่ยนสถานะ — ยอดไม่พอ = ไม่มีอะไรเปลี่ยนเลย
+    async transitionOrder(id, apply, walletEntry = null) {
       return tx(async (c) => {
         const locked = await c.query('SELECT id FROM orders WHERE id = $1 FOR UPDATE', [id]);
         const cur = locked.rows.length ? await getOrderWith(c, 'o.id = $1', [id]) : null;
         const { patch, history, audit } = apply(cur);
+        if (walletEntry) await applyWalletEntryIn(c, { ...walletEntry, createdAt: history.at });
         const { sets, values } = setClause(patch, ORDER_COLUMNS, 2);
         if (sets.length) await c.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1`, [id, ...values]);
         await insertHistory(c, id, history);
@@ -565,6 +641,65 @@ function createPgRepo(connectionString) {
     async claimOrder(id, userId) {
       const r = await pool.query('UPDATE orders SET user_id = $2 WHERE id = $1 AND user_id IS NULL', [id, userId]);
       return r.rowCount > 0;
+    },
+
+    // ---------- กระเป๋าเงิน (เงินเป็นสตางค์) ----------
+    async getWalletBalance(userId) {
+      const r = await pool.query('SELECT balance_satang FROM wallets WHERE user_id = $1', [userId]);
+      return Number(r.rows[0]?.balance_satang ?? 0);
+    },
+    async listWalletEntries(userId, limit = 50) {
+      const r = await pool.query('SELECT * FROM wallet_entries WHERE user_id = $1 ORDER BY id DESC LIMIT $2', [userId, limit]);
+      return r.rows.map(rowToWalletEntry);
+    },
+    applyWalletEntry: (entry) => tx((c) => applyWalletEntryIn(c, entry)),
+    // หลังบ้าน: q ว่าง = ทุกบัญชีที่มีกระเป๋าเงิน · มี q = ค้นจากอีเมล (รวมบัญชีที่ยังไม่เคยเติม)
+    async listWallets({ q = '', limit = 100 } = {}) {
+      const r = await pool.query(
+        `SELECT u.id AS user_id, u.email, COALESCE(w.balance_satang, 0) AS balance_satang, w.updated_at
+         FROM users u LEFT JOIN wallets w ON w.user_id = u.id
+         WHERE u.deleted_at IS NULL
+           AND (($1 = '' AND w.user_id IS NOT NULL) OR ($1 <> '' AND u.email ILIKE '%' || $1 || '%' ESCAPE '\\'))
+         ORDER BY w.updated_at DESC NULLS LAST, u.email
+         LIMIT $2`,
+        [likeEscape(q), limit]
+      );
+      return r.rows.map((w) => ({ userId: w.user_id, email: w.email, balanceSatang: Number(w.balance_satang), updatedAt: iso(w.updated_at) }));
+    },
+    async walletTotal() {
+      return Number((await pool.query('SELECT COALESCE(sum(balance_satang), 0) AS t FROM wallets')).rows[0].t);
+    },
+
+    // ---------- คำขอเติมเงิน ----------
+    async insertTopup(t) {
+      await pool.query(
+        `INSERT INTO topups (id, user_id, method, status, ref, amount_satang, reason, secret, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [t.id, t.userId, t.method, t.status, t.ref, t.amountSatang ?? null, t.reason || '', t.secret ?? null, t.createdAt, t.updatedAt]
+      );
+      return t;
+    },
+    async getTopup(id) {
+      const r = await pool.query('SELECT * FROM topups WHERE id = $1', [id]);
+      return r.rows[0] ? rowToTopup(r.rows[0]) : null;
+    },
+    // อัปเดตเฉพาะเมื่อสถานะปัจจุบันอยู่ใน fromStatuses (กันสองคำขอปิดรายการเดียวกัน) → รายการใหม่ หรือ null
+    async updateTopup(id, patch, fromStatuses = null) {
+      const { sets, values } = setClause(patch, TOPUP_COLUMNS, 2);
+      const guard = fromStatuses ? ` AND status = ANY($${values.length + 2})` : '';
+      const r = await pool.query(
+        `UPDATE topups SET ${sets.join(', ')} WHERE id = $1${guard} RETURNING *`,
+        [id, ...values, ...(fromStatuses ? [fromStatuses] : [])]
+      );
+      return r.rows[0] ? rowToTopup(r.rows[0]) : null;
+    },
+    async listTopups({ status = '', limit = 100 } = {}) {
+      const r = await pool.query(
+        `SELECT t.*, u.email FROM topups t JOIN users u ON u.id = t.user_id
+         WHERE ($1 = '' OR t.status = $1) ORDER BY t.created_at DESC LIMIT $2`,
+        [status, limit]
+      );
+      return r.rows.map(rowToTopup);
     },
   };
 }
