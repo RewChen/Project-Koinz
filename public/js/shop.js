@@ -297,10 +297,6 @@ Promise.all([api('/api/games'), shopConfig, memberReady])
   .then(([list, c]) => {
     cfg = c || {};
     games = list;
-    if (/^https?:\/\//.test(cfg.shopLineUrl || '')) {
-      $('#contact').href = cfg.shopLineUrl;
-      $('#contact').hidden = false;
-    }
     if (!games.length) {
       $('#games').innerHTML = '<p class="empty">ยังไม่มีเกมในร้าน เพิ่มได้ที่หลังบ้าน</p>';
       return;
