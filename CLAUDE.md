@@ -30,12 +30,14 @@ public/login|signup|forgot|reset|account.html  หน้าสมาชิก (�
 public/terms.html, privacy.html, refund.html, about.html  เงื่อนไข / ความเป็นส่วนตัว / คืนเงิน (ร่าง) / เกี่ยวกับร้าน — ข้อมูลร้านใส่ผ่าน data-shop-field ห้าม hardcode · สคริปต์ทุกหน้าอยู่ใน public/js/*.js (index → shop.js, order → order.js, admin → admin.js)
 test/helpers.js      startServer() (spawn server.js + โฟลเดอร์ข้อมูล/DB ชั่วคราว), fakeServer() สำหรับ supplier/lookup/alert
 test/*.test.js       api.test.js (ร้าน/หลังบ้าน) · auth.test.js (สมาชิก) · shop-info.test.js (ข้อมูลร้าน) — npm test รันเฉพาะ test/*.test.js
+e2e/                 เทสเบราว์เซอร์ (E2E_TEST_SPEC.md): tests/*.spec.js, fixtures.js, mock-supplier/, run.js (คู่กับ compose.e2e.yaml)
 .github/workflows/deploy.yml   deploy public/ ขึ้น Pages (ไม่รวม admin.html)
 railway.json         deploy จริงบน Railway (Dockerfile stage prod, healthcheck /api/config, 1 instance) · ตัวแปรอยู่ใน docs/railway.env.example
 ```
 
 ## คำสั่ง
 - `npm install` / `npm start` / `npm run dev` / `npm test` (ไฟล์ JSON) / `npm run test:pg` (PostgreSQL ใน Docker)
+- `npm run e2e` (ต้องเปิด Docker Desktop) — ห้ามชี้ไปเว็บจริง · Playwright เป็น devDependencies เท่านั้น
 - เว็บ: http://localhost:3000 · หลังบ้าน: http://localhost:3000/admin.html
 
 ## กติกา

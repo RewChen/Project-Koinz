@@ -1,0 +1,2 @@
+/* ใช้ตอนถ่ายภาพเท่านั้น: แถบ E2E ไม่มีบนเว็บจริง ภาพจะได้เทียบกับ canvas ได้ */
+.site-banner { display: none !important; }

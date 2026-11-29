@@ -1,0 +1,46 @@
+# เทสเบราว์เซอร์ (E2E_TEST_SPEC Phase 6) — รันทุก PR เข้า main
+# ไม่ใช้ secret เลย: `npm run e2e` สุ่มรหัสใหม่ทุกรัน เปิด stack ของตัวเองใน Docker แล้วลบทิ้งเมื่อจบ
+# ภาพหน้าจอเทียบเฉพาะ Windows (ฟอนต์ต่างระบบ) — บน CI เคสอื่นรันครบ
+name: E2E
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run e2e
+
+      # trace + ภาพตอนพัง เปิดดูด้วย `npx playwright show-report` (มีแต่ข้อมูลทดสอบ)
+      - name: Upload trace
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

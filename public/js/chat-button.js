@@ -24,7 +24,7 @@
           <p class="chat-unavailable" hidden>ร้านยังไม่ได้ตั้งค่าช่องทางแชท กรุณาติดต่อผู้ดูแลร้าน</p>
         </div>
       </section>
-      <button class="chat-launch" type="button" aria-label="เปิดแชทกับแอดมิน" aria-expanded="false" aria-controls="chat-panel">
+      <button class="chat-launch" type="button" aria-label="แชทกับแอดมิน" aria-expanded="false" aria-controls="chat-panel">
         <span class="chat-launch-icon">${ICON.chat()}</span>
         <span>แชทกับแอดมิน</span>
       </button>`;

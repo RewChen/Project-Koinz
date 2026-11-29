@@ -1,0 +1,114 @@
+# เทส E2E — รันผ่าน `npm run e2e` (e2e/run.js สุ่มค่าลับและลบทุกอย่างเมื่อจบ)
+# แยกจาก dev/prod ทั้งโปรเจกต์ (koinz-e2e), volume และ port · ทุกค่าในไฟล์นี้เป็นค่าทดสอบ
+# ตัวแปรต้องขึ้นต้น E2E_ เสมอ: Compose อ่าน .env จริงมาแทนค่าเองได้ (มีเทสเช็ค)
+name: koinz-e2e
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: koinz-app:e2e
+    environment: &app-env
+      NODE_ENV: production # ให้เหมือนของจริง (CSP/HSTS/cookie Secure ทำงาน)
+      PORT: "3000"
+      TRUST_PROXY: "0"
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz
+      SESSION_SECRET: ${E2E_SESSION_SECRET:?รันผ่าน npm run e2e}
+      ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?รันผ่าน npm run e2e}
+      PUBLIC_URL: http://localhost:${E2E_APP_PORT:-3100}
+      RATE_LIMIT_OFF: "1" # เคส rate limit (4.7) ใช้แอปแยก
+      TERMS_VERSION: "2026-11"
+      PROMPTPAY_ID: "0000000000" # เบอร์ปลอม
+      PROMPTPAY_NAME: KOINZ TEST
+      PAYMENT_WEBHOOK_SECRET: ${E2E_WEBHOOK_SECRET:?รันผ่าน npm run e2e}
+      SUPPLIER_API_URL: http://mock-supplier:4000
+      SUPPLIER_API_KEY: test-key
+      FULFILL_ATTEMPTS: "3"
+      FULFILL_RETRY_BASE_SECONDS: "1"
+      LOOKUP_API_URL: http://mock-supplier:4000/lookup
+      MAIL_PROVIDER: log
+      MAIL_LOG_LINKS: "1" # ใช้ได้เฉพาะ e2e/staging (ต้องมี SITE_BANNER)
+      SITE_BANNER: E2E
+      SHOP_LINE_URL: https://line.me/ti/p/~e2e-test
+      SHOP_HOURS: ทุกวัน 10:00–22:00
+      SHOP_LINE_ID: "@e2e-test"
+      SHOP_FACEBOOK_URL: https://facebook.com/koinz.e2e.test
+      SHOP_FACEBOOK_NAME: KOINZ E2E
+    ports:
+      - "127.0.0.1:${E2E_APP_PORT:-3100}:3000"
+    depends_on: &app-depends
+      db:
+        condition: service_healthy
+      mock-supplier:
+        condition: service_healthy
+
+  # แอปตัวที่สองเฉพาะเคส QR หมดอายุ (2.1): ถ้าตั้ง TTL สั้นที่แอปหลัก เคสอื่นจะหมดเวลาก่อนจ่าย
+  app-shortttl:
+    image: koinz-app:e2e
+    pull_policy: never
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_shortttl
+      PUBLIC_URL: http://localhost:${E2E_SHORTTTL_PORT:-3101}
+      ORDER_TTL_MINUTES: "0.05" # 3 วินาที
+      # ร้านที่ยังไม่ตั้งข้อมูลติดต่อ: หน้า about ต้องซ่อนแถว (เคส Phase 5)
+      SHOP_LINE_URL: ""
+      SHOP_LINE_ID: ""
+      SHOP_FACEBOOK_URL: ""
+      SHOP_FACEBOOK_NAME: ""
+      SHOP_HOURS: ""
+    ports:
+      - "127.0.0.1:${E2E_SHORTTTL_PORT:-3101}:3000"
+    depends_on: *app-depends
+
+  # เปิด rate limit จริง เฉพาะเคส 4.7 · TRUST_PROXY=1 ให้เทสกำหนด IP ต่อเคสผ่าน X-Forwarded-For ได้
+  app-ratelimit:
+    image: koinz-app:e2e
+    pull_policy: never
+    environment:
+      <<: *app-env
+      RATE_LIMIT_OFF: "0"
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_ratelimit
+      PUBLIC_URL: http://localhost:${E2E_RATELIMIT_PORT:-3102}
+    ports:
+      - "127.0.0.1:${E2E_RATELIMIT_PORT:-3102}:3000"
+    depends_on: *app-depends
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: koinz
+      POSTGRES_USER: koinz
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./e2e/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h = ต่อผ่าน TCP: เซิร์ฟเวอร์ชั่วคราวตอน initdb ฟังแค่ socket จะได้ไม่นับว่าพร้อมก่อนเวลา
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U koinz -d koinz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # ใช้ image เดียวกับแอป (มี express อยู่แล้ว) แล้ว mount โค้ด mock เข้าไป — image prod ไม่มีโฟลเดอร์ e2e/
+  mock-supplier:
+    image: koinz-app:e2e
+    pull_policy: never
+    command: ["node", "/mock/server.js"]
+    environment:
+      NODE_PATH: /app/node_modules
+      PORT: "4000"
+    volumes:
+      - ./e2e/mock-supplier:/mock:ro
+    ports:
+      - "127.0.0.1:${E2E_MOCK_PORT:-4100}:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/__calls > /dev/null || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pg:
