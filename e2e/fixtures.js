@@ -18,23 +18,28 @@ async function json(res) {
   return res.json();
 }
 
-// เรียก API "จากในหน้าเว็บ" → cookie และ Origin เป็นของเบราว์เซอร์จริง
+// เรียก API "จากในหน้าเว็บ" → cookie และ Origin เป็นของเบราว์เซอร์จริง · ไม่ส่ง body = GET
 async function inPage(page, url, body) {
   if (page.url() === 'about:blank') await page.goto('/');
   return page.evaluate(
     async ({ url, body }) => {
-      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const post = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+      const res = await fetch(url, body === undefined ? {} : post);
       return { status: res.status, body: await res.json().catch(() => null) };
     },
     { url, body }
   );
 }
 
-// สมัครสมาชิกใหม่และล็อกอินใน context ของ page → { email, password }
 // โดเมนสุ่มต่อบัญชี: log อีเมลปิดเป็น s***@โดเมน จึงต้องแยกกันด้วยโดเมน
+const newCredentials = () => ({
+  email: `shopper@${hex(6)}.e2e.test`,
+  password: `Pw-${crypto.randomBytes(18).toString('base64url')}`,
+});
+
+// สมัครสมาชิกใหม่และล็อกอินใน context ของ page → { email, password }
 async function newMember(page) {
-  const email = `shopper@${hex(6)}.e2e.test`;
-  const password = `Pw-${crypto.randomBytes(18).toString('base64url')}`;
+  const { email, password } = newCredentials();
   const r = await inPage(page, 'api/auth/signup', { email, password, acceptTerms: true });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return { email, password };
@@ -68,12 +73,18 @@ function signWebhook(body) {
   return { data, headers: { 'content-type': 'application/json', 'x-payment-signature': sig } };
 }
 
-const appLogs = () =>
-  execFileSync('docker', [...COMPOSE, 'logs', '--no-log-prefix', '--no-color', 'app'], {
+const compose = (...args) =>
+  execFileSync('docker', [...COMPOSE, ...args], {
     cwd: path.join(__dirname, '..'),
     encoding: 'utf8',
     maxBuffer: 20 * 1024 * 1024,
   });
+
+const appLogs = () => compose('logs', '--no-log-prefix', '--no-color', 'app');
+
+// ดูฐานข้อมูลของ stack ทดสอบโดยตรง (ไม่เพิ่ม endpoint สำหรับเทสในแอป) — ใส่ค่าได้เฉพาะที่เทสสร้างเอง
+const sql = (query) => compose('exec', '-T', 'db', 'psql', '-U', 'koinz', '-d', 'koinz', '-v', 'ON_ERROR_STOP=1', '-tAc', query).trim();
+const dbDump = () => compose('exec', '-T', 'db', 'pg_dump', '-U', 'koinz', '--data-only', 'koinz');
 
 // ลิงก์ตั้งรหัสใหม่ล่าสุดที่ส่งถึง email (อ่านจาก log ของ container — ไม่มี endpoint พิเศษในแอป)
 async function readMailLink(email) {
@@ -108,4 +119,4 @@ const mock = {
   },
 };
 
-module.exports = { test, expect, inPage, newMember, adminLogin, openAdmin, createOrder, signWebhook, readMailLink, mock };
+module.exports = { test, expect, inPage, newCredentials, newMember, sql, dbDump, adminLogin, openAdmin, createOrder, signWebhook, readMailLink, mock };
