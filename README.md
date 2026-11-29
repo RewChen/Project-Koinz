@@ -31,6 +31,7 @@
 | `npm run dev` | รันแบบรีสตาร์ทเองเมื่อแก้โค้ด |
 | `npm test` | รันเทส API ทั้งหมดกับไฟล์ JSON (`node:test` ไม่ต้องติดตั้งเพิ่ม) |
 | `npm run test:pg` | รันเทสชุดเดียวกันกับ PostgreSQL ใน Docker |
+| `npm run e2e` / `npm run e2e:ui` | เทสด้วยเบราว์เซอร์จริง (Playwright) บน stack แยกใน Docker ที่สร้างและลบเองทุกรัน — ครั้งแรกรัน `npx playwright install chromium` · รันได้กับเครื่องตัวเองเท่านั้น |
 | `npm run db:migrate` / `npm run db:import` | migrate ฐานข้อมูล / ย้ายข้อมูลจาก `data/*.json` เข้า PostgreSQL |
 
 ## รันด้วย Docker (แนะนำสำหรับใช้งานจริง)

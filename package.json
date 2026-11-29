@@ -9,6 +9,8 @@
     "dev": "node --watch server.js",
     "test": "node --test test/*.test.js",
     "test:pg": "docker compose run --rm app node --test test/*.test.js",
+    "e2e": "node e2e/run.js",
+    "e2e:ui": "node e2e/run.js --ui",
     "db:migrate": "node db/migrate.js",
     "db:import": "node db/import-json.js"
   },
@@ -19,5 +21,10 @@
     "express": "^4.21.2",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "jsqr": "^1.4.0"
   }
 }

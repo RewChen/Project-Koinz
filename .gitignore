@@ -10,3 +10,6 @@ data/users.json
 data/sessions.json
 data/password_resets.json
 data/saved_players.json
+e2e/.env.e2e
+e2e/test-results/
+e2e/playwright-report/
