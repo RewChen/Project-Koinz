@@ -12,7 +12,7 @@ const HEADLINE = {
   completed: 'เติมสำเร็จแล้ว',
   cancelled: 'ออเดอร์ถูกยกเลิก',
 };
-let cfg = {}, game = null, timer, tick, clockOffset = 0, lastKey, currentStatus, live;
+let cfg = {}, game = null, timer, tick, retry, clockOffset = 0, lastKey, currentStatus, live;
 
 const lineUrl = () => (/^https?:\/\//.test(cfg.shopLineUrl || '') ? cfg.shopLineUrl : '');
 const againHref = (o) => './?game=' + encodeURIComponent(o.gameSlug);
@@ -190,8 +190,8 @@ function bindExpired(o) {
         method: 'POST',
         body: { gameSlug: o.gameSlug, packageId: o.packageId, playerInputs: o.playerInputs, idempotencyKey: uuid() },
       });
-      myOrders.add({ id: r.id, token: r.token, gameName: o.gameName, packageName: o.packageName, gameSlug: o.gameSlug });
-      location.href = `order.html?id=${encodeURIComponent(r.id)}&t=${encodeURIComponent(r.token)}`;
+      if (!r.owned) myOrders.add({ id: r.id, token: r.token, gameName: o.gameName, packageName: o.packageName, gameSlug: o.gameSlug });
+      location.href = orderPageHref(r.id, r.owned ? '' : r.token);
     } catch (e) {
       btn.parentElement.querySelector('.err').textContent = `${e.message} — เลือกแพ็กเกจใหม่ได้ที่หน้าแรก`;
       btn.disabled = false;
@@ -306,6 +306,7 @@ function render(o) {
 }
 
 async function load() {
+  clearTimeout(retry);
   try {
     const o = await api(`/api/orders/${encodeURIComponent(id)}${query}`);
     cfg = await shopConfig;
@@ -318,6 +319,12 @@ async function load() {
     if (FINAL.includes(o.status)) stopUpdates();
     return o;
   } catch (e) {
+    // เน็ตหลุด/เซิร์ฟเวอร์ล่มชั่วคราว: หน้าที่วาดไว้แล้ว (QR, สถานะ) ต้องอยู่ต่อ แล้วลองใหม่เอง
+    const temporary = e.network || e.status >= 500 || e.status === 429;
+    if (temporary && lastKey) {
+      retry = setTimeout(load, 5000);
+      return undefined;
+    }
     stopUpdates();
     $('#app').innerHTML = `
       <div class="screen narrow"><header class="o-top plain">${logo}</header>

@@ -98,6 +98,13 @@ function createApp() {
     }
   }));
 
+  // owned: ออเดอร์อยู่ในบัญชีที่ล็อกอินอยู่ → หน้าเว็บไม่ต้องเก็บลงเครื่องหรือใส่ token ในลิงก์
+  const createdOrder = (req, o) => ({
+    id: o.id,
+    token: o.token,
+    ...(req.member && o.userId === req.member.user.id ? { owned: true } : {}),
+  });
+
   // สั่งซื้อได้เฉพาะสมาชิกที่ล็อกอิน → ผูกออเดอร์กับบัญชี + จำ UID
   // (ใช้ session cookie จึงต้องมาจากหน้าเว็บของร้านเท่านั้น — กัน CSRF แบบเดียวกับ /api/me/*)
   app.post('/api/orders', security.limits.createOrder, security.sameOriginOnly, session.middleware, wrap(async (req, res) => {
@@ -114,7 +121,7 @@ function createApp() {
     const existing = hasKey && (await orders.findByIdempotencyKey(key));
     if (existing) {
       if (existing.userId !== userId) return keyTaken();
-      return res.status(200).json({ id: existing.id, token: existing.token });
+      return res.status(200).json(createdOrder(req, existing));
     }
 
     const game = await catalog.findGame(body.gameSlug);
@@ -150,7 +157,7 @@ function createApp() {
     });
     if (!created && order.userId !== userId) return keyTaken();
     if (created) await authRoutes.rememberPlayer(req, game, inputs);
-    res.status(created ? 201 : 200).json({ id: order.id, token: order.token });
+    res.status(created ? 201 : 200).json(createdOrder(req, order));
   }));
 
   // เปิดออเดอร์ได้ 2 ทาง: token ในลิงก์ (guest) หรือ session ของสมาชิกที่เป็นเจ้าของออเดอร์ (หน้าบัญชี)

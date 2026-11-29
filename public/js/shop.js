@@ -238,13 +238,16 @@ $('#checkout').addEventListener('submit', async (e) => {
   const buttons = document.querySelectorAll('#checkout [type=submit]');
   buttons.forEach((b) => (b.disabled = true));
   try {
-    const { id, token } = await api('/api/orders', {
+    const { id, token, owned } = await api('/api/orders', {
       method: 'POST',
       body: { gameSlug: game.slug, packageId: selected.id, playerInputs: inputs, idempotencyKey: idemKey },
     });
-    remember.set(game.slug, game.fields, inputs);
-    myOrders.add({ id, token, gameName: game.name, packageName: selected.name, gameSlug: game.slug });
-    location.href = `order.html?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`;
+    // ออเดอร์ของสมาชิกอยู่ในบัญชี: ไม่เก็บลงเครื่อง (อาจใช้ร่วมกัน) และไม่ใส่ token ในลิงก์
+    if (!owned) {
+      remember.set(game.slug, game.fields, inputs);
+      myOrders.add({ id, token, gameName: game.name, packageName: selected.name, gameSlug: game.slug });
+    }
+    location.href = orderPageHref(id, owned ? '' : token);
   } catch (ex) {
     if (ex.status === 401) return goLogin(inputs); // session หมดอายุระหว่างเลือก
     $('#co-err').textContent = ex.message;
@@ -253,23 +256,37 @@ $('#checkout').addEventListener('submit', async (e) => {
 });
 
 // ---------- ออเดอร์ของฉัน ----------
-function renderMine() {
-  const mine = myOrders.list();
-  $('#mine-list').innerHTML = mine.length
-    ? mine.map((o) => `
-        <a href="order.html?id=${encodeURIComponent(o.id)}&t=${encodeURIComponent(o.token)}">
+// guest เห็นออเดอร์จากเครื่องนี้ · สมาชิกเห็นออเดอร์ในบัญชี
+function renderMine(list, empty) {
+  $('#mine-list').innerHTML = list.length
+    ? list.map((o) => `
+        <a href="${esc(orderPageHref(o.id, o.token))}">
           <span>${esc(o.gameName)} · ${esc(o.packageName)}<small>${esc(o.id)}</small></span>${ICON.next}
         </a>`).join('')
-    : '<p class="empty">ยังไม่มีออเดอร์จากเครื่องนี้</p>';
+    : `<p class="empty">${esc(empty)}</p>`;
+}
+
+async function showAccountOrders() {
+  try {
+    const list = await api('/api/me/orders');
+    myOrders.forget(list.map((o) => o.id)); // ที่เคยเก็บไว้ในเครื่อง
+    renderMine(list.slice(0, 20).map(({ id, gameName, packageName }) => ({ id, gameName, packageName })), 'ยังไม่มีออเดอร์ในบัญชีนี้');
+  } catch (e) {
+    renderMine([], e.message);
+  }
 }
 
 // ---------- เริ่ม ----------
 $('#arrow-d').outerHTML = ICON.arrow(18);
-renderMine();
 // ลิงก์สมาชิกใน header + UID ที่บันทึกในบัญชี
 const memberReady = memberStatus().then(async (member) => {
   const link = $('#member-link');
-  if (!member) { link.href = loginHref(); return; }
+  if (!member) {
+    link.href = loginHref();
+    renderMine(myOrders.list(), 'ยังไม่มีออเดอร์จากเครื่องนี้');
+    return;
+  }
+  showAccountOrders(); // ไม่ต้องรอ: หน้าเลือกเกมขึ้นได้ก่อน
   link.textContent = 'บัญชีของฉัน';
   link.href = 'account.html';
   const list = await api('/api/me/players').catch(() => []);
