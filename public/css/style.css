@@ -6,6 +6,7 @@
   --card: #FFFFFF;
   --ink: #17181C;
   --ink-2: #4A4D55;
+  --ink-body: #2B2D33;        /* เนื้อความยาวในหน้าเอกสาร (บอร์ด DocDesktop) */
   --muted: #686B73;
   --line: #DEDFD9;
   --line-soft: #ECEDE8;
@@ -727,18 +728,49 @@ svg { flex: none; }
 .site-links a[aria-current="page"] { color: var(--ink); font-weight: 600; }
 .site-links p { margin-top: 6px; color: var(--muted); }
 
-/* ---------- หน้าเอกสาร (terms.html / privacy.html) ---------- */
-.doc { max-width: 720px; padding: 12px 0 48px; }
+/* ---------- หน้าเอกสาร (terms / privacy / refund / about) — บอร์ด DocDesktop ---------- */
+.doc { margin: 12px 0 24px; padding: 22px; border-radius: 24px; background: var(--card); }
 .doc h1 { font-size: 28px; }
 .doc .updated { margin-top: 4px; font-size: 13px; color: var(--muted); }
-.doc h2 { margin-top: 28px; font-size: 18px; }
+.doc h2 { margin-top: 28px; font-size: 18px; scroll-margin-top: 24px; }
 .doc p, .doc li { margin-top: 8px; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
 .doc ul { padding-left: 20px; }
 .doc b { color: var(--ink); font-weight: 600; }
 .doc code { font-size: 14px; padding: 1px 6px; border-radius: 6px; background: var(--line-soft); color: var(--ink); }
+
+.doc-summary { margin-top: 22px; padding: 16px 20px; border-radius: 20px; background: var(--paper); font-size: 15px; line-height: 1.7; }
+.doc-summary b { display: block; margin-bottom: 4px; font-size: 14px; }
+
+.doc-toc { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.doc .doc-toc li { margin: 0; }
+.doc-toc a {
+  display: block; min-height: 36px; margin-left: -2px; padding: 7px 0 7px 14px; border-left: 2px solid transparent;
+  font-size: 14px; color: var(--ink-2); text-decoration: none;
+}
+.doc-toc a[aria-current="location"] { border-left-color: var(--ink); color: var(--ink); }
+.doc-toc-m { margin-top: 16px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px; }
+.doc-toc-m summary { display: flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.doc-toc-m .doc-toc { margin-bottom: 14px; }
+
 @media (min-width: 900px) {
-  .doc { padding: 28px 0 64px; }
+  .doc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .doc-chips a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--card); color: var(--ink); font-size: 14px; text-decoration: none;
+  }
+  .doc-chips a[aria-current="page"] { border-color: var(--ink); background: var(--ink); color: var(--on-dark); }
+
+  .doc-layout { display: flex; align-items: flex-start; gap: 48px; padding-top: 32px; }
+  .doc-aside { flex: 0 1 240px; min-width: 0; position: sticky; top: 24px; }
+  .doc-toc-title { margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+  .doc-ask { margin-top: 22px; padding: 16px; border-radius: 20px; background: var(--card); font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+  .doc-ask a { font-weight: 600; }
+
+  .doc-card { flex: 1 1 560px; min-width: 0; max-width: 720px; margin: 0 0 24px; padding: 40px 48px; border-radius: 32px; background: var(--card); }
   .doc h1 { font-size: 36px; }
+  .doc h2 { font-size: 20px; font-weight: 600; }
+  .doc p, .doc li { max-width: 62ch; font-size: 16px; line-height: 1.85; color: var(--ink-body); }
+  .doc .updated { font-size: 14px; }
 }
 
 /* ---------- หน้าข้อมูลร้าน (about.html / refund.html) ---------- */
