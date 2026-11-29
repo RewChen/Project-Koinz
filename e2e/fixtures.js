@@ -61,10 +61,37 @@ async function openAdmin(context) {
   return admin;
 }
 
-// สั่งผ่าน API ตรง ๆ สำหรับเคสที่ไม่ได้ทดสอบหน้าสั่งซื้อ → { id, token }
-async function createOrder(request, gameSlug, packageId, playerInputs) {
-  return json(await request.post('/api/orders', { data: { gameSlug, packageId, playerInputs } }));
+// สั่งซื้อต้องล็อกอิน: สมัครสมาชิกให้ 1 คนต่อ request context (ครั้งแรกที่สั่ง) แล้วใช้ cookie นั้นต่อ
+// ส่ง cookie และ Origin เอง — แอปเป็น production (cookie Secure) แต่เทสคุยผ่าน http://localhost
+const buyers = new WeakMap();
+
+async function buyerFor(request) {
+  if (!buyers.has(request)) {
+    buyers.set(request, (async () => {
+      const origin = new URL((await request.get('/api/config')).url()).origin;
+      const { email, password } = newCredentials();
+      const res = await request.post('/api/auth/signup', {
+        data: { email, password, acceptTerms: true },
+        headers: { origin },
+      });
+      expect(res.status(), await res.text()).toBe(201);
+      const sid = res.headersArray().find((h) => h.name.toLowerCase() === 'set-cookie' && h.value.startsWith('koinz_sid='));
+      expect(sid, 'ไม่ได้ cookie koinz_sid หลังสมัครสมาชิก').toBeTruthy();
+      return { email, headers: { origin, cookie: sid.value.split(';')[0] } };
+    })());
+  }
+  return buyers.get(request);
 }
+
+// สั่งผ่าน API ตรง ๆ (ในนามสมาชิก) สำหรับเคสที่ไม่ได้ทดสอบหน้าสั่งซื้อ → { id, token, owned }
+// ลิงก์ ?t=token ยังเปิดได้จากเครื่องไหนก็ได้ เหมือนลูกค้าที่ได้ลิงก์ออเดอร์
+async function createOrder(request, gameSlug, packageId, playerInputs) {
+  const { headers } = await buyerFor(request);
+  return json(await request.post('/api/orders', { data: { gameSlug, packageId, playerInputs }, headers }));
+}
+
+// header ของสมาชิกใน request context นี้ (cookie + Origin) — ใช้กับเคสที่ยิง POST /api/orders เอง
+const memberHeaders = async (request) => (await buyerFor(request)).headers;
 
 // ลายเซ็นคิดจาก byte ที่ส่งจริง จึงต้องส่ง data เป็นสตริงเดียวกัน
 function signWebhook(body) {
@@ -119,4 +146,4 @@ const mock = {
   },
 };
 
-module.exports = { test, expect, inPage, newCredentials, newMember, sql, dbDump, adminLogin, openAdmin, createOrder, signWebhook, readMailLink, mock };
+module.exports = { test, expect, inPage, newCredentials, newMember, sql, dbDump, adminLogin, openAdmin, createOrder, memberHeaders, signWebhook, readMailLink, mock };

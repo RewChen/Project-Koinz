@@ -2,13 +2,13 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const AxeBuilder = require('@axe-core/playwright').default;
-const { test, expect, inPage, newMember, adminLogin, openAdmin, readMailLink, sql, mock } = require('../fixtures');
+const { test, expect, inPage, newMember, memberHeaders, adminLogin, openAdmin, readMailLink, sql, mock } = require('../fixtures');
 
 const UID = '123456789'; // ค่าคงที่ ภาพจะได้ซ้ำได้
 const orderUrl = (o) => `order.html?id=${o.id}&t=${o.token}`;
 
 async function newOrder(request) {
-  const res = await request.post('/api/orders', { data: { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: UID } } });
+  const res = await request.post('/api/orders', { data: { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: UID } }, headers: await memberHeaders(request) });
   expect(res.status()).toBe(201);
   return res.json();
 }
@@ -212,6 +212,7 @@ async function tabTo(page, target) {
 }
 
 test('5 สั่งซื้อด้วยคีย์บอร์ดอย่างเดียวจนถึงหน้า QR และเห็นกรอบโฟกัส', async ({ page }) => {
+  await newMember(page); // สั่งซื้อต้องล็อกอิน
   await page.goto('./');
   await expect(page.locator('.pack').first()).toBeVisible();
 

@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { test, expect, inPage, newMember, adminLogin, openAdmin, createOrder, sql, mock } = require('../fixtures');
+const { test, expect, inPage, newMember, adminLogin, openAdmin, createOrder, memberHeaders, sql, mock } = require('../fixtures');
 
 const ROOT = path.join(__dirname, '..', '..');
 const XSS = '<img src=x onerror=alert(1)>';
@@ -120,11 +120,12 @@ test('4.4 XSS: ข้อความจากลูกค้าและ supplie
   const noInjected = (p) => expect(p.locator('img[src="x"]')).toHaveCount(0);
 
   // UID ที่มีแท็กถูกปฏิเสธตั้งแต่สั่ง
-  const rejected = await request.post('/api/orders', { data: orderBody(XSS) });
+  const headers = await memberHeaders(request);
+  const rejected = await request.post('/api/orders', { data: orderBody(XSS), headers });
   expect([rejected.status(), (await rejected.json()).error]).toEqual([400, expect.stringContaining('อักขระที่ใช้ไม่ได้')]);
 
   // ชื่อในเกม (มาจาก supplier) + ช่องติดต่อ
-  const order = await (await request.post('/api/orders', { data: orderBody('424242424', { contact: XSS }) })).json();
+  const order = await (await request.post('/api/orders', { data: orderBody('424242424', { contact: XSS }), headers })).json();
   expect((await getOrder(request, order)).playerNickname).toBe(XSS);
   await page.goto(`order.html?id=${order.id}&t=${order.token}`);
   await expect(page.locator('#app')).toContainText(XSS);
