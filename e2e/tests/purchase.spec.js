@@ -161,7 +161,7 @@ test('1.6 สมาชิกซื้อ: ออเดอร์เข้าบ�
   await page.getByRole('textbox', { name: 'OpenID' }).fill('555666777');
   await page.getByRole('radio', { name: /^คูปอง 35 ฿/ }).click();
   await payButton(page).click();
-  await expect(page).toHaveURL(ORDER_URL);
+  await expect(page).toHaveURL(/\/order\.html\?id=KZ[^&]+$/); // สมาชิก: เปิดด้วย session ไม่มี token ในลิงก์
   const id = orderIdOf(page);
 
   await page.goto('account.html');
