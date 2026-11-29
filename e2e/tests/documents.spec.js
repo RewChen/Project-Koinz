@@ -112,3 +112,16 @@ test('หน้าคืนเงิน: คอมใช้ "สรุปสั�
     await expect(summary).toBeHidden();
   }
 });
+
+// ---------- SHOP_PHONE ----------
+test('เกี่ยวกับร้าน: การ์ด "โทร" กดโทรได้ · ร้านที่ไม่ตั้งเบอร์ไม่มีการ์ด', async ({ page }) => {
+  await page.goto('about.html');
+  const card = page.locator('main a[data-shop-tel="phone"]');
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute('href', 'tel:0812345678');
+  await expect(card).toContainText('081-234-5678');
+
+  await page.goto((process.env.SHORT_TTL_URL || 'http://localhost:3101') + '/about.html');
+  await expect(page.locator('[data-doc] h1')).toBeVisible();
+  await expect(card).toBeHidden();
+});

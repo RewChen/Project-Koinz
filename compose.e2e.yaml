@@ -35,6 +35,7 @@ services:
       SHOP_LINE_ID: "@e2e-test"
       SHOP_FACEBOOK_URL: https://facebook.com/koinz.e2e.test
       SHOP_FACEBOOK_NAME: KOINZ E2E
+      SHOP_PHONE: "081-234-5678" # เบอร์ปลอม
     ports:
       - "127.0.0.1:${E2E_APP_PORT:-3100}:3000"
     depends_on: &app-depends
@@ -58,6 +59,7 @@ services:
       SHOP_FACEBOOK_URL: ""
       SHOP_FACEBOOK_NAME: ""
       SHOP_HOURS: ""
+      SHOP_PHONE: ""
     ports:
       - "127.0.0.1:${E2E_SHORTTTL_PORT:-3101}:3000"
     depends_on: *app-depends

@@ -201,6 +201,7 @@ function httpsOnly(v) {
 // ข้อมูลร้าน (/api/config → shop) ลงหน้าเว็บ — ใช้ textContent เท่านั้น
 //   data-shop-field="lineId"   → ข้อความ (ค่าว่าง = คงข้อความเดิมใน HTML ไว้ เช่นค่าตั้งต้น)
 //   data-shop-href="lineUrl"   → href (เฉพาะ https:// ไม่งั้นเอา href ออก)
+//   data-shop-tel="phone"       → href="tel:<ตัวเลข>" (เฉพาะเบอร์ไทย 9–10 หลัก)
 //   data-shop-row="facebookUrl" → ซ่อนทั้งแถวถ้าค่าว่าง (หลายค่าคั่นเว้นวรรค = ต้องมีครบทุกค่า)
 // ค่าที่คำนวณเพิ่ม: termsMonth = TERMS_VERSION แบบ 2026-11 → "พฤศจิกายน 2026"
 function fillShopInfo(shop, root = document) {
@@ -221,6 +222,11 @@ function fillShopInfo(shop, root = document) {
   root.querySelectorAll('[data-shop-field]').forEach((el) => {
     const v = val(el.dataset.shopField);
     if (v) el.textContent = v;
+  });
+  root.querySelectorAll('[data-shop-tel]').forEach((el) => {
+    const digits = val(el.dataset.shopTel).replace(/[ -]/g, '');
+    if (/^0\d{8,9}$/.test(digits)) el.href = `tel:${digits}`;
+    else el.removeAttribute('href');
   });
   root.querySelectorAll('[data-shop-href]').forEach((el) => {
     const v = val(el.dataset.shopHref);
