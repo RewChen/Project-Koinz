@@ -28,7 +28,7 @@
           <p class="chat-unavailable" hidden>ร้านยังไม่ได้ตั้งค่าช่องทางแชท กรุณาติดต่อผู้ดูแลร้าน</p>
         </div>
       </section>
-      <button class="chat-launch" type="button" aria-label="เปิดแชทกับแอดมิน" aria-expanded="false" aria-controls="chat-panel">
+      <button class="chat-launch" type="button" aria-label="แชทกับแอดมิน" aria-expanded="false" aria-controls="chat-panel">
         <span class="chat-launch-icon">${icon('<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>')}</span>
         <span>แชทกับแอดมิน</span>
       </button>`;

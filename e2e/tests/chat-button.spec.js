@@ -2,7 +2,7 @@
 // แก้โดย (เจ้าของร้านเลือก) มือถือย้ายปุ่มขึ้นแถบหัวเป็นไอคอน · จอคอมลอยมุมขวาล่างเหมือนเดิม
 const { test, expect, createOrder, newMember } = require('../fixtures');
 
-const launcherOf = (page) => page.getByRole('button', { name: 'เปิดแชทกับแอดมิน' });
+const launcherOf = (page) => page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true });
 
 async function newOrderPage(page, request) {
   const order = await createOrder(request, 'rov', 'rov-1', { uid: '123456789' });

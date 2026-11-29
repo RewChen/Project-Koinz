@@ -177,7 +177,7 @@ test('1.6 สมาชิกซื้อ: ออเดอร์เข้าบ�
 
 // ---------- 1.7 ปุ่มแชทลอย ----------
 async function checkChat(page) {
-  const launcher = page.getByRole('button', { name: 'เปิดแชทกับแอดมิน' });
+  const launcher = page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true });
   const panel = page.getByRole('dialog', { name: 'แชทกับแอดมิน' });
   await expect(panel).toBeHidden();
   await launcher.click();
