@@ -70,4 +70,4 @@ if (require.main === module) {
   process.exitCode = run({ args: process.argv.slice(2) });
 }
 
-module.exports = { run, buildEnv };
+module.exports = { run, buildEnv, COMPOSE };
