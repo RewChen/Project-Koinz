@@ -85,6 +85,24 @@ test('2.2 ดับเบิลคลิกปุ่มจ่าย → ได�
   expect(await (await admin(request)).search(uid)).toHaveLength(1);
 });
 
+test('2.2 เน็ตหลุดหลังเซิร์ฟเวอร์รับคำสั่งแล้ว: ข้อความเป็นภาษาไทย และกดซ้ำได้ออเดอร์เดิม', async ({ page, request }) => {
+  const uid = uniqueUid();
+  const button = await fillCheckout(page, uid);
+  let lost = false;
+  await page.route('**/api/orders', async (route) => {
+    if (lost) return route.continue();
+    lost = true;
+    await route.fetch(); // เซิร์ฟเวอร์สร้างออเดอร์แล้ว แต่คำตอบไม่ถึงลูกค้า
+    await route.abort('connectionfailed');
+  });
+  await button.click();
+  await expect(page.locator('#co-err')).toHaveText('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง');
+  await button.click();
+  await expect(page).toHaveURL(/order\.html\?id=KZ/);
+  const found = await (await admin(request)).search(uid);
+  expect(found.map((o) => o.id)).toEqual([new URL(page.url()).searchParams.get('id')]);
+});
+
 test('2.2 ส่ง idempotency key เดียวกันพร้อมกัน 5 ครั้ง → ออเดอร์เดียว', async ({ request }) => {
   const uid = uniqueUid();
   const data = { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid }, idempotencyKey: crypto.randomUUID() };
@@ -249,4 +267,43 @@ test('2.9 SSE หลุดอย่างเดียว: หน้ายัง�
 
   await (await admin(request)).setStatus(order, 'paid');
   await expect(heading(page, 'เติมสำเร็จแล้ว')).toBeVisible({ timeout: 15000 });
+});
+
+test('2.9 เน็ตหลุดทั้งหมดชั่วคราว (เช่นสลับไปแอปธนาคาร): QR ไม่หาย และกลับมาอัปเดตเอง', async ({ page, request }) => {
+  test.slow();
+  const net = await controlNetwork(page);
+  const order = await newOrder(request);
+  await page.goto(orderPage(order));
+  const qr = visible(page, 'img[alt^="QR PromptPay"]');
+  await expect(qr).toBeVisible();
+  await expect.poll(() => !!net.sse).toBe(true);
+
+  net.offline = true;
+  const failed = page.waitForEvent('requestfailed', (r) => !r.url().includes('/events'));
+  await net.sse.abort('connectionfailed');
+  await failed;
+  await page.waitForTimeout(1000);
+  await expect(qr).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  net.offline = false;
+  await (await admin(request)).setStatus(order, 'paid');
+  await expect(heading(page, 'เติมสำเร็จแล้ว')).toBeVisible({ timeout: 15000 });
+});
+
+test('2.9 โหลดข้อมูลพลาดครั้งเดียวตอนสถานะเปลี่ยน (SSE ยังต่ออยู่): ลองใหม่เอง', async ({ page, request }) => {
+  const order = await newOrder(request);
+  let failNext = false;
+  await page.route(`**/api/orders/${order.id}?*`, (route) => {
+    if (!failNext) return route.continue();
+    failNext = false;
+    return route.abort('connectionfailed');
+  });
+  const connected = page.waitForResponse((r) => r.url().includes('/events'));
+  await page.goto(orderPage(order));
+  await connected;
+
+  failNext = true;
+  await (await admin(request)).setStatus(order, 'cancelled'); // มี event เดียว ไม่มีรอบถัดไปมาช่วย
+  await expect(heading(page, 'ออเดอร์ถูกยกเลิก')).toBeVisible({ timeout: 12000 });
 });
