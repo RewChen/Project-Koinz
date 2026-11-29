@@ -98,6 +98,13 @@ function createApp() {
     }
   }));
 
+  // owned: ออเดอร์อยู่ในบัญชีที่ล็อกอินอยู่ → หน้าเว็บไม่ต้องเก็บลงเครื่องหรือใส่ token ในลิงก์
+  const createdOrder = (req, o) => ({
+    id: o.id,
+    token: o.token,
+    ...(req.member && o.userId === req.member.user.id ? { owned: true } : {}),
+  });
+
   // มี cookie สมาชิก → ผูกออเดอร์กับบัญชี + จำ UID (ไม่มีก็สั่งแบบ guest ได้เหมือนเดิม)
   app.post('/api/orders', security.limits.createOrder, session.middleware, wrap(async (req, res) => {
     const body = req.body || {};
@@ -107,7 +114,7 @@ function createApp() {
       return fail(res, 400, 'รหัสคำสั่งซื้อ (idempotencyKey) ไม่ถูกต้อง');
     }
     const existing = hasKey && (await orders.findByIdempotencyKey(key));
-    if (existing) return res.status(200).json({ id: existing.id, token: existing.token });
+    if (existing) return res.status(200).json(createdOrder(req, existing));
 
     const game = await catalog.findGame(body.gameSlug);
     if (!game) return fail(res, 400, 'ไม่พบเกมที่เลือก');
@@ -141,7 +148,7 @@ function createApp() {
       ...(req.member ? { userId: req.member.user.id } : {}),
     });
     if (created) await authRoutes.rememberPlayer(req, game, inputs);
-    res.status(created ? 201 : 200).json({ id: order.id, token: order.token });
+    res.status(created ? 201 : 200).json(createdOrder(req, order));
   }));
 
   // เปิดออเดอร์ได้ 2 ทาง: token ในลิงก์ (guest) หรือ session ของสมาชิกที่เป็นเจ้าของออเดอร์ (หน้าบัญชี)

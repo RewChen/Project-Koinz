@@ -190,8 +190,8 @@ function bindExpired(o) {
         method: 'POST',
         body: { gameSlug: o.gameSlug, packageId: o.packageId, playerInputs: o.playerInputs, idempotencyKey: uuid() },
       });
-      myOrders.add({ id: r.id, token: r.token, gameName: o.gameName, packageName: o.packageName, gameSlug: o.gameSlug });
-      location.href = `order.html?id=${encodeURIComponent(r.id)}&t=${encodeURIComponent(r.token)}`;
+      if (!r.owned) myOrders.add({ id: r.id, token: r.token, gameName: o.gameName, packageName: o.packageName, gameSlug: o.gameSlug });
+      location.href = orderPageHref(r.id, r.owned ? '' : r.token);
     } catch (e) {
       btn.parentElement.querySelector('.err').textContent = `${e.message} — เลือกแพ็กเกจใหม่ได้ที่หน้าแรก`;
       btn.disabled = false;
