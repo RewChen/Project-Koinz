@@ -94,15 +94,24 @@ function uuid() {
 const apiUrl = (path) => String(window.KOINZ_API || '').replace(/\/+$/, '') + path;
 
 async function api(url, { method = 'GET', body, headers = {} } = {}) {
-  const res = await fetch(apiUrl(url), {
-    method,
-    // ใส่ Content-Type เฉพาะตอนมี body — GET ข้ามโดเมนจะได้ไม่ต้องมี preflight
-    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const offline = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง';
+  let res;
+  try {
+    res = await fetch(apiUrl(url), {
+      method,
+      // ใส่ Content-Type เฉพาะตอนมี body — GET ข้ามโดเมนจะได้ไม่ต้องมี preflight
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // fetch โยนข้อความภาษาอังกฤษของเบราว์เซอร์ ("Failed to fetch") — แปลง และติดธงว่าเป็นปัญหาการเชื่อมต่อ
+    const err = new Error(offline);
+    err.network = true;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง');
+    const err = new Error(data.error || offline);
     err.status = res.status;
     err.data = data;
     throw err;
