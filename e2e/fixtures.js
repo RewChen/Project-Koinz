@@ -46,6 +46,16 @@ async function adminLogin(request) {
   return (await json(res)).token;
 }
 
+// เปิดหลังบ้านในแท็บใหม่และล็อกอินผ่านหน้าจอ
+async function openAdmin(context) {
+  const admin = await context.newPage();
+  await admin.goto('admin.html');
+  await admin.getByLabel('รหัสผ่าน').fill(need('E2E_ADMIN_PASSWORD'));
+  await admin.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+  await expect(admin.locator('#rows')).toBeAttached();
+  return admin;
+}
+
 // สั่งผ่าน API ตรง ๆ สำหรับเคสที่ไม่ได้ทดสอบหน้าสั่งซื้อ → { id, token }
 async function createOrder(request, gameSlug, packageId, playerInputs) {
   return json(await request.post('/api/orders', { data: { gameSlug, packageId, playerInputs } }));
@@ -98,4 +108,4 @@ const mock = {
   },
 };
 
-module.exports = { test, expect, inPage, newMember, adminLogin, createOrder, signWebhook, readMailLink, mock };
+module.exports = { test, expect, inPage, newMember, adminLogin, openAdmin, createOrder, signWebhook, readMailLink, mock };

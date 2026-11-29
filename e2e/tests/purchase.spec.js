@@ -1,6 +1,6 @@
 // E2E_TEST_SPEC Phase 1 — เส้นทางหลัก: ลูกค้าและแอดมินกดเว็บจริงตั้งแต่ต้นจนจบ
 const crypto = require('node:crypto');
-const { test, expect, createOrder, signWebhook, mock } = require('../fixtures');
+const { test, expect, createOrder, openAdmin, signWebhook, mock } = require('../fixtures');
 const { decodeQr, parseTlv, crc16 } = require('../qr');
 
 const ORDER_URL = /\/order\.html\?id=KZ[^&]+&t=.+/;
@@ -74,10 +74,7 @@ test('1.3 แจ้งโอน → แอดมินยืนยัน → ห
   await expect(page.getByRole('heading', { name: 'ได้รับแจ้งโอนแล้ว' })).toBeVisible();
   expect((await getOrder(request, order)).status).toBe('paid_pending_review');
 
-  const admin = await context.newPage();
-  await admin.goto('admin.html');
-  await admin.getByLabel('รหัสผ่าน').fill(process.env.E2E_ADMIN_PASSWORD);
-  await admin.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+  const admin = await openAdmin(context);
   await admin.locator(`#rows tr[data-row="${order.id}"]`).getByRole('button', { name: 'ยืนยันยอดเข้าแล้ว' }).click();
   await expect(admin.locator('#flash')).toContainText(order.id);
 

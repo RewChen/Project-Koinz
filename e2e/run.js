@@ -21,6 +21,7 @@ function buildEnv(env, fileText) {
   const out = {
     E2E_APP_PORT: '3100',
     E2E_MOCK_PORT: '4100',
+    E2E_SHORTTTL_PORT: '3101',
     E2E_DB_PASSWORD: random(),
     E2E_SESSION_SECRET: random(),
     E2E_ADMIN_PASSWORD: random(),
@@ -30,6 +31,7 @@ function buildEnv(env, fileText) {
   };
   out.BASE_URL = `http://localhost:${out.E2E_APP_PORT}`;
   out.MOCK_URL = `http://localhost:${out.E2E_MOCK_PORT}`;
+  out.SHORT_TTL_URL = `http://localhost:${out.E2E_SHORTTTL_PORT}`; // แอปที่ QR หมดอายุใน 3 วินาที (เคส 2.1)
   return out;
 }
 

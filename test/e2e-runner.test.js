@@ -64,6 +64,7 @@ describe('E2E runner', () => {
     assert.ok(a.E2E_ADMIN_PASSWORD.length >= 12);
     assert.equal(a.BASE_URL, 'http://localhost:3100');
     assert.equal(a.MOCK_URL, 'http://localhost:4100');
+    assert.equal(a.SHORT_TTL_URL, 'http://localhost:3101');
   });
 
   test('ลำดับความสำคัญ: env > e2e/.env.e2e > ค่าสุ่ม · BASE_URL จากข้างนอกไม่มีผล', () => {
@@ -71,6 +72,7 @@ describe('E2E runner', () => {
     const env = buildEnv({ E2E_ADMIN_PASSWORD: 'from-env-1234567', BASE_URL: 'https://example.com' }, file);
     assert.equal(env.E2E_ADMIN_PASSWORD, 'from-env-1234567');
     assert.equal(env.BASE_URL, 'http://localhost:3200');
+    assert.equal(buildEnv({ E2E_SHORTTTL_PORT: '3999', SHORT_TTL_URL: 'https://example.com' }, '').SHORT_TTL_URL, 'http://localhost:3999');
     assert.equal(env.PROMPTPAY_ID, undefined); // รับเฉพาะตัวแปร E2E_
   });
 

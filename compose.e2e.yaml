@@ -9,7 +9,7 @@ services:
       context: .
       target: prod
     image: koinz-app:e2e
-    environment:
+    environment: &app-env
       NODE_ENV: production # ให้เหมือนของจริง (CSP/HSTS/cookie Secure ทำงาน)
       PORT: "3000"
       TRUST_PROXY: "0"
@@ -34,11 +34,24 @@ services:
       SHOP_HOURS: ทุกวัน 10:00–22:00
     ports:
       - "127.0.0.1:${E2E_APP_PORT:-3100}:3000"
-    depends_on:
+    depends_on: &app-depends
       db:
         condition: service_healthy
       mock-supplier:
         condition: service_healthy
+
+  # แอปตัวที่สองเฉพาะเคส QR หมดอายุ (2.1): ถ้าตั้ง TTL สั้นที่แอปหลัก เคสอื่นจะหมดเวลาก่อนจ่าย
+  app-shortttl:
+    image: koinz-app:e2e
+    pull_policy: never
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_shortttl
+      PUBLIC_URL: http://localhost:${E2E_SHORTTTL_PORT:-3101}
+      ORDER_TTL_MINUTES: "0.05" # 3 วินาที
+    ports:
+      - "127.0.0.1:${E2E_SHORTTTL_PORT:-3101}:3000"
+    depends_on: *app-depends
 
   db:
     image: postgres:16-alpine
@@ -48,8 +61,10 @@ services:
       POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}
     volumes:
       - pg:/var/lib/postgresql/data
+      - ./e2e/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U koinz -d koinz"]
+      # -h = ต่อผ่าน TCP: เซิร์ฟเวอร์ชั่วคราวตอน initdb ฟังแค่ socket จะได้ไม่นับว่าพร้อมก่อนเวลา
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U koinz -d koinz"]
       interval: 2s
       timeout: 3s
       retries: 30
