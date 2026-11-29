@@ -18,7 +18,7 @@
     <div class="site-contact">
       ${external('lineUrl', 'LINE')}
       ${external('facebookUrl', 'Facebook')}
-      <span data-shop-row="hours" hidden>ตอบแชท <span data-shop-field="hours"></span></span>
+      <span data-shop-row="hours" hidden><span>ตอบแชท <span data-shop-field="hours"></span></span></span>
     </div>
     <p>© ${new Date().getFullYear()} <span data-shop>Koinz</span></p>`;
   document.body.appendChild(footer);
