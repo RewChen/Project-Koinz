@@ -42,13 +42,13 @@ function createMock({ slowMs = 3000 } = {}) {
     ok();
   });
 
-  // uid 000000000 = ไม่พบผู้เล่น
+  // uid 000000000 = ไม่พบผู้เล่น · 424242424 = ชื่อในเกมที่มีโค้ดแฝง (ข้อมูลจาก supplier เชื่อไม่ได้)
   app.post('/lookup', (req, res) => {
     record(req);
     const player = (req.body && req.body.player) || {};
     const id = player.uid || Object.values(player)[0];
     if (!id || id === '000000000') return res.status(404).json({ error: 'mock: ไม่พบผู้เล่น' });
-    res.json({ nickname: `E2E ${id}` });
+    res.json({ nickname: id === '424242424' ? '<img src=x onerror=alert(1)>' : `E2E ${id}` });
   });
 
   return app;

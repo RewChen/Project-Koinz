@@ -53,6 +53,20 @@ services:
       - "127.0.0.1:${E2E_SHORTTTL_PORT:-3101}:3000"
     depends_on: *app-depends
 
+  # เปิด rate limit จริง เฉพาะเคส 4.7 · TRUST_PROXY=1 ให้เทสกำหนด IP ต่อเคสผ่าน X-Forwarded-For ได้
+  app-ratelimit:
+    image: koinz-app:e2e
+    pull_policy: never
+    environment:
+      <<: *app-env
+      RATE_LIMIT_OFF: "0"
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_ratelimit
+      PUBLIC_URL: http://localhost:${E2E_RATELIMIT_PORT:-3102}
+    ports:
+      - "127.0.0.1:${E2E_RATELIMIT_PORT:-3102}:3000"
+    depends_on: *app-depends
+
   db:
     image: postgres:16-alpine
     environment:

@@ -65,6 +65,7 @@ describe('E2E runner', () => {
     assert.equal(a.BASE_URL, 'http://localhost:3100');
     assert.equal(a.MOCK_URL, 'http://localhost:4100');
     assert.equal(a.SHORT_TTL_URL, 'http://localhost:3101');
+    assert.equal(a.RATE_LIMIT_URL, 'http://localhost:3102');
   });
 
   test('ลำดับความสำคัญ: env > e2e/.env.e2e > ค่าสุ่ม · BASE_URL จากข้างนอกไม่มีผล', () => {
@@ -73,6 +74,7 @@ describe('E2E runner', () => {
     assert.equal(env.E2E_ADMIN_PASSWORD, 'from-env-1234567');
     assert.equal(env.BASE_URL, 'http://localhost:3200');
     assert.equal(buildEnv({ E2E_SHORTTTL_PORT: '3999', SHORT_TTL_URL: 'https://example.com' }, '').SHORT_TTL_URL, 'http://localhost:3999');
+    assert.equal(buildEnv({ E2E_RATELIMIT_PORT: '3998', RATE_LIMIT_URL: 'https://example.com' }, '').RATE_LIMIT_URL, 'http://localhost:3998');
     assert.equal(env.PROMPTPAY_ID, undefined); // รับเฉพาะตัวแปร E2E_
   });
 

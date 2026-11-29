@@ -64,6 +64,11 @@ describe('E2E mock supplier', () => {
     assert.equal((await setMode('nope')).status, 400);
   });
 
+  test('lookup uid 424242424 → ชื่อในเกมที่มีโค้ดแฝง (ใช้เทส XSS)', async () => {
+    const r = await post('/lookup', { game: 'rov', player: { uid: '424242424' } });
+    assert.equal(r.body.nickname, '<img src=x onerror=alert(1)>');
+  });
+
   test('lookup → ชื่อจาก uid, 000000000 → 404', async () => {
     await setMode('fail'); // โหมดมีผลกับการเติมเท่านั้น
     const ok = await post('/lookup', { game: 'rov', player: { uid: '123456789' } });
