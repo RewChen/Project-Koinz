@@ -15,16 +15,15 @@
       try { localStorage.setItem('koinz_claim_skip', JSON.stringify([...new Set([...this.list(), ...ids])].slice(-100))); } catch { /* ignore */ }
     },
   };
-  const localToken = (id) => (myOrders.list().find((o) => o.id === id) || {}).token;
   const claimable = () => {
     const owned = new Set(orders.map((o) => o.id));
     const skipped = new Set(skip.list());
     return myOrders.list().filter((o) => o.id && o.token && !owned.has(o.id) && !skipped.has(o.id));
   };
-  const orderHref = (o) => {
-    const t = localToken(o.id);
-    return `order.html?id=${encodeURIComponent(o.id)}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
-  };
+  // ออเดอร์ในบัญชีเปิดด้วย session เสมอ ไม่ต้องมี token ในลิงก์
+  const orderHref = (o) => orderPageHref(o.id);
+  // ออเดอร์ที่เป็นของบัญชีแล้วไม่ต้องเหลือสำเนาในเครื่อง
+  const forgetOwned = () => myOrders.forget(orders.map((o) => o.id));
   const fullDate = (iso) => new Date(iso).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' });
 
   // ---------- วาดหน้า ----------
@@ -193,6 +192,7 @@
       go.disabled = true;
       try {
         await api('/api/me/delete', { method: 'POST', body: { password: pw.value } });
+        remember.clear();
         location.replace('./');
       } catch (ex) {
         go.disabled = false;
@@ -226,6 +226,7 @@
     b.disabled = true;
     try {
       await api(url, { method: 'POST', body: {} });
+      remember.clear();
       location.replace(then);
     } catch (ex) {
       b.disabled = false;
@@ -244,6 +245,7 @@
       });
       skip.add(list.map((o) => o.id).filter((id) => !claimed.includes(id)));
       orders = await api('/api/me/orders');
+      forgetOwned();
       $('#claim-slot').innerHTML = claimHtml();
       $('#orders-slot').innerHTML = ordersHtml();
       $('#live').textContent = claimed.length
@@ -266,6 +268,7 @@
       ]);
       me = info;
       orders = list;
+      forgetOwned();
       players = saved;
       games = new Map(gameList.map((g) => [g.slug, g]));
       render();
