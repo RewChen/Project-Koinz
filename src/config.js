@@ -40,7 +40,7 @@ const config = {
   databaseUrl: str(env.DATABASE_URL),
 
   // ออเดอร์
-  orderTtlMinutes: num(env.ORDER_TTL_MINUTES, 15),
+  orderTtlMinutes: num(env.ORDER_TTL_MINUTES, 5),
   shopLineUrl: httpsUrl(env.SHOP_LINE_URL),
 
   // ข้อมูลร้าน (หน้าเกี่ยวกับร้าน / นโยบายคืนเงิน) — เป็นข้อมูลเปิดเผย ส่งออกใน /api/config ใต้ key shop

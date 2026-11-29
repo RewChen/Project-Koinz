@@ -64,7 +64,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
     assert.equal(o.playerLabel, 'User ID 123456789 · Zone ID 1234');
     assert.equal(o.amount, 159);
     assert.equal(o.playerNickname, null);
-    assert.ok(Math.abs(Date.parse(o.expiresAt) - Date.parse(o.createdAt) - 15 * 60000) < 1000);
+    assert.ok(Math.abs(Date.parse(o.expiresAt) - Date.parse(o.createdAt) - 5 * 60000) < 1000);
 
     const view = await s.req('GET', `/api/orders/${r.body.id}?t=${r.body.token}`);
     assert.equal(view.status, 200);
@@ -94,7 +94,7 @@ describe('Phase 1 — แคตตาล็อก ออเดอร์ หม�
   test('ไม่ตั้ง LOOKUP → lookupEnabled false และ /api/player/lookup ตอบ 404', async () => {
     const c = await s.req('GET', '/api/config');
     assert.equal(c.body.lookupEnabled, false);
-    assert.equal(c.body.orderTtlMinutes, 15);
+    assert.equal(c.body.orderTtlMinutes, 5);
     assert.ok('shopLineUrl' in c.body && 'autoFulfill' in c.body);
     assert.equal(c.body.siteBanner, '');
     const r = await s.req('POST', '/api/player/lookup', { gameSlug: 'rov', playerInputs: { uid: '1234567' } });
