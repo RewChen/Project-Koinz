@@ -9,6 +9,9 @@ const chrome = devices['Desktop Chrome'];
 
 module.exports = defineConfig({
   testDir: './tests',
+  // ภาพอ้างอิงสร้างบน Windows — ฟอนต์เรนเดอร์ต่างระบบกัน จึงเทียบภาพเฉพาะ Windows (เคสอื่นรันทุกระบบ)
+  snapshotPathTemplate: '{testDir}/../__screenshots__/{arg}-{projectName}{ext}',
+  ignoreSnapshots: process.platform !== 'win32',
   outputDir: './test-results',
   workers: 1, // โหมดของ mock supplier เป็นค่ากลาง เทสขนานกันจะชนกัน
   retries: process.env.CI ? 1 : 0,

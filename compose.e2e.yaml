@@ -32,6 +32,9 @@ services:
       SITE_BANNER: E2E
       SHOP_LINE_URL: https://line.me/ti/p/~e2e-test
       SHOP_HOURS: ทุกวัน 10:00–22:00
+      SHOP_LINE_ID: "@e2e-test"
+      SHOP_FACEBOOK_URL: https://facebook.com/koinz.e2e.test
+      SHOP_FACEBOOK_NAME: KOINZ E2E
     ports:
       - "127.0.0.1:${E2E_APP_PORT:-3100}:3000"
     depends_on: &app-depends
@@ -49,6 +52,12 @@ services:
       DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_shortttl
       PUBLIC_URL: http://localhost:${E2E_SHORTTTL_PORT:-3101}
       ORDER_TTL_MINUTES: "0.05" # 3 วินาที
+      # ร้านที่ยังไม่ตั้งข้อมูลติดต่อ: หน้า about ต้องซ่อนแถว (เคส Phase 5)
+      SHOP_LINE_URL: ""
+      SHOP_LINE_ID: ""
+      SHOP_FACEBOOK_URL: ""
+      SHOP_FACEBOOK_NAME: ""
+      SHOP_HOURS: ""
     ports:
       - "127.0.0.1:${E2E_SHORTTTL_PORT:-3101}:3000"
     depends_on: *app-depends
