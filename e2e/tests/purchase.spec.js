@@ -210,9 +210,22 @@ async function expectEscCloses(page, { launcher, panel }) {
   await expect(launcher).toBeFocused();
 }
 
-test('1.7 ปุ่มแชทลอยหน้าแรก: เปิด → ลิงก์ LINE → Esc ปิดและโฟกัสกลับ', async ({ page }) => {
+test('1.7 ปุ่มแชทหน้าแรก: เปิด → ลิงก์ LINE → Esc ปิดและโฟกัสกลับ', async ({ page, isMobile }) => {
   await page.goto('/');
-  await expectEscCloses(page, await checkChat(page));
+  if (!isMobile) return expectEscCloses(page, await checkChat(page));
+  // มือถือ: แชทอยู่ในเมนู ☰ (ดีไซน์เมนูเบอร์เกอร์) · ปิดแผงแล้วโฟกัสกลับที่ปุ่ม ☰
+  const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+  await burger.click();
+  const panel = await (async () => {
+    await page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true }).click();
+    const p = page.getByRole('dialog', { name: 'แชทกับแอดมิน' });
+    await expect(p).toBeVisible();
+    await expect(p.getByRole('link', { name: 'เริ่มแชทกับแอดมิน' })).toHaveAttribute('href', 'https://line.me/ti/p/~e2e-test');
+    return p;
+  })();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(burger).toBeFocused();
 });
 
 test('1.7 ปุ่มแชทลอยหน้าออเดอร์: แสดงเลขออเดอร์ในแผง', async ({ page, request }) => {

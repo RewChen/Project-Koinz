@@ -68,7 +68,10 @@
     function setOpen(open) {
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));
-      if (open) close.focus(); else launcher.focus();
+      if (open) return close.focus();
+      // มือถือ: ปุ่มแชทซ่อนอยู่ในเมนู ☰ ของแถบหัว → คืนโฟกัสให้ปุ่ม ☰ แทนปุ่มที่มองไม่เห็น
+      const visible = launcher.getClientRects && launcher.getClientRects().length;
+      (visible ? launcher : document.querySelector('.hd-burger') || launcher).focus();
     }
     launcher.addEventListener('click', () => setOpen(panel.hidden));
     close.addEventListener('click', () => setOpen(false));
