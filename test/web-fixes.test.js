@@ -48,7 +48,8 @@ async function openOrderPage({ online = true } = {}) {
       title: '',
       body: { prepend() {}, appendChild() {} },
       createElement: () => ({ style: {}, setAttribute() {} }),
-      querySelector: (sel) => (sel === '#app' ? app : {}),
+      // order.html ไม่มีแถบหัวหน้าร้าน (header.site-top)
+      querySelector: (sel) => (sel === '#app' ? app : sel === 'header.site-top' ? null : {}),
       querySelectorAll: () => [],
     },
     setTimeout: start(false), setInterval: start(true), clearTimeout: stop, clearInterval: stop,
@@ -128,7 +129,7 @@ describe('หน้าออเดอร์เมื่อการเชื่�
 });
 
 // ---------- ปุ่มแชท ----------
-async function openChat({ narrow }) {
+async function openChat({ narrow, siteTop = false }) {
   const node = (extra = {}) => ({
     parentElement: null, hidden: false, textContent: '',
     appendChild(child) { child.parentElement = this; },
@@ -139,6 +140,8 @@ async function openChat({ narrow }) {
   // order.html มีหัวสองแบบในหน้าเดียว (มือถือ/คอม) เห็นทีละแบบ
   const headers = [header(false), header(true)];
   const launcher = node();
+  // หน้าร้านที่มีแถบหัวใหม่ (header.site-top) มีช่อง .hd-chat ให้ปุ่ม
+  const slot = siteTop ? node() : null;
   const root = node({
     querySelector: (sel) => (sel === '.chat-launch' ? launcher : node()),
     set innerHTML(_) { launcher.parentElement = this; },
@@ -158,6 +161,7 @@ async function openChat({ narrow }) {
       body: node(),
       createElement: () => root,
       querySelectorAll: () => headers,
+      querySelector: (sel) => (sel === 'header.site-top .hd-chat' ? slot : null),
       getElementById: () => node(),
       addEventListener() {},
     },
@@ -165,7 +169,7 @@ async function openChat({ narrow }) {
   vm.runInContext(script('chat-button.js'), ctx);
   await settle();
   return {
-    launcher, root, headers,
+    launcher, root, headers, slot,
     resize(isNarrow) { media.matches = isNarrow; media.change(); },
     redraw: () => redraw(),
   };
@@ -184,6 +188,13 @@ describe('ปุ่มแชทไม่บังเนื้อหาบนจ�
     assert.equal(chat.launcher.parentElement, chat.headers[1]);
     chat.resize(false);
     assert.equal(chat.launcher.parentElement, chat.root);
+  });
+
+  test('หน้าร้านที่มีแถบหัวใหม่: อยู่ในช่อง .hd-chat ทั้งจอแคบและจอกว้าง', async () => {
+    const chat = await openChat({ narrow: false, siteTop: true });
+    assert.equal(chat.launcher.parentElement, chat.slot);
+    chat.resize(true);
+    assert.equal(chat.launcher.parentElement, chat.slot);
   });
 
   test('หน้าวาดหัวใหม่ (สถานะออเดอร์เปลี่ยน): ปุ่มตามไปหัวใหม่', async () => {

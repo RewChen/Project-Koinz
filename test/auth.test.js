@@ -91,7 +91,7 @@ describe('Auth Phase 1 — สมัคร / ล็อกอิน / session', (
     const r = await b.signup(`  ${email.toUpperCase()} `, GOOD_PW, { marketing: true });
     assert.equal(r.status, 201, r.text);
     assert.equal(r.body.email, email); // trim + lowercase
-    assert.deepEqual(Object.keys(r.body).sort(), ['createdAt', 'email']);
+    assert.deepEqual(Object.keys(r.body).sort(), ['createdAt', 'email', 'hasPassword']); // hasPassword: false = สมัครผ่าน Google/Facebook
     assert.equal(r.headers.get('cache-control'), 'no-store');
     const c = r.setCookies.find((x) => x.startsWith('koinz_sid='));
     assert.ok(c, 'ต้องตั้ง cookie koinz_sid');

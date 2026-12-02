@@ -33,6 +33,22 @@ const ICON = (() => {
     close: svg(16, 2, '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'),
     chat: (s = 22) => svg(s, 1.9, '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>'),
     external: (s = 22) => svg(s, 1.9, '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>'),
+    wallet: svg(18, 1.9, '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v4"/><path d="M4 7.5v10A2.5 2.5 0 0 0 6.5 20H20V9H6.5A2.5 2.5 0 0 1 4 7.5z"/><path d="M16 14.5h.01"/>'),
+    qr: svg(22, 1.8, '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/>'),
+    gift: svg(22, 1.8, '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18v-1.5A1.5 1.5 0 0 0 19.5 6h-15A1.5 1.5 0 0 0 3 7.5z"/><path d="M12 6v14"/><path d="M12 6c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.5-2-5 1"/>'),
+    ticket: svg(20, 1.9, '<path d="M4 8a2 2 0 0 0 2-2h12a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H6a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M10 9v6"/>'),
+    history: svg(16, 1.9, '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>'),
+    receipt: svg(20, 1.8, '<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4"/><path d="M10 12h4"/>'),
+    plus: svg(16, 2.2, '<path d="M12 5v14"/><path d="M5 12h14"/>'),
+    logout: svg(18, 2, '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/>'),
+    menu: svg(22, 2, '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>'),
+    moon: svg(20, 1.9, '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>'),
+    sun: svg(20, 1.9, '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    gamepad: svg(20, 1.8, '<path d="M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3"/><path d="M16 12h.01M18 13.5h.01"/>'),
+    // โลโก้ผู้ให้บริการ (สีตามแบรนด์ — ใช้บนปุ่มเข้าสู่ระบบเท่านั้น)
+    google: '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>',
+    facebook: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.3 19.5v-6.2h2.1l.3-2.4h-2.4V9.3c0-.7.2-1.2 1.2-1.2h1.3V6c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3v1.8H8.6v2.4h2.1v6.2z"/></svg>',
+    link: svg(18, 1.9,'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   };
 })();
 
@@ -245,3 +261,176 @@ shopConfig.then((c) => {
     document.body.prepend(bar);
   }
 });
+
+// ---------- แถบหัวหน้าร้าน (index, wallet, account, about) ----------
+// <header class="site-top" data-active="shop|wallet|account"> → วาดให้อัตโนมัติ
+// คอม: โลโก้ | ลิงก์เมนู | ยอดเงิน · ธีม · แชท (chat-button.js ใส่ใน .hd-chat) · วงกลมบัญชี (เมนูการ์ดยอดเงิน)
+// มือถือ: โลโก้ | ยอดเงิน | ☰ → เมนูเลื่อนจากขวา (บัญชี, ลิงก์, แชท, ธีมมืด, ออกจากระบบ)
+const siteHeader = (() => {
+  const header = document.querySelector('header.site-top');
+  if (!header) return { setBalance() {} };
+  const active = header.dataset.active || '';
+  const ordersHref = 'account.html#orders';
+  const links = [['shop', './', 'เติมเกม'], ['orders', ordersHref, 'ออเดอร์ของฉัน'], ['wallet', 'wallet.html', 'ยอดเงิน']];
+  header.innerHTML = `
+    <div class="hd-in">
+      <a class="logo" href="./"><span data-shop>Koinz</span></a>
+      <nav class="navlinks" aria-label="เมนูหลัก">
+        ${links.map(([k, href, label]) => `<a href="${href}"${k === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
+      </nav>
+      <div class="hd-acts">
+        <a class="hd-bal" href="wallet.html" hidden></a>
+        <button type="button" class="hd-theme hd-ic" aria-pressed="false"></button>
+        <span class="hd-chat"></span>
+        <div class="hd-acct"><a class="hd-login" id="member-link" href="login.html">เข้าสู่ระบบ</a></div>
+        <button type="button" class="hd-burger hd-ic" aria-expanded="false" aria-controls="hd-drawer" aria-label="เปิดเมนู">${ICON.menu}</button>
+      </div>
+    </div>
+    <div class="hd-scrim" hidden></div>
+    <nav class="hd-drawer" id="hd-drawer" aria-label="เมนู" hidden></nav>`;
+  const bal = header.querySelector('.hd-bal');
+  const acct = header.querySelector('.hd-acct');
+  const drawer = header.querySelector('.hd-drawer');
+  const scrim = header.querySelector('.hd-scrim');
+  const burger = header.querySelector('.hd-burger');
+  const themeBtn = header.querySelector('.hd-theme');
+  let balance = null;
+  let member = null;
+
+  // ---------- ธีม ----------
+  const isDark = () => window.koinzTheme && window.koinzTheme.get() === 'dark';
+  function syncTheme() {
+    const dark = isDark();
+    themeBtn.innerHTML = dark ? ICON.sun : ICON.moon;
+    themeBtn.setAttribute('aria-label', dark ? 'เปลี่ยนเป็นธีมสว่าง' : 'เปลี่ยนเป็นธีมมืด');
+    themeBtn.setAttribute('aria-pressed', String(dark));
+    const sw = drawer.querySelector('.dr-theme');
+    if (sw) sw.setAttribute('aria-checked', String(dark));
+  }
+  const toggleTheme = () => window.koinzTheme && window.koinzTheme.toggle();
+  themeBtn.addEventListener('click', toggleTheme);
+  document.addEventListener('koinz:theme', syncTheme);
+  themeBtn.hidden = !window.koinzTheme;
+
+  // ยอดเงินในแถบหัว + การ์ดในเมนูบัญชี/เมนูมือถือ
+  function setBalance(n) {
+    balance = n ?? null;
+    header.querySelectorAll('.hd-balnum').forEach((el) => (el.textContent = balance === null ? '—' : baht(balance)));
+    if (balance === null) return void (bal.hidden = true);
+    bal.innerHTML = `${ICON.wallet}<span>${esc(baht(balance))}</span>`;
+    bal.setAttribute('aria-label', `ยอดเงิน ${baht(balance)}`);
+    bal.hidden = false;
+  }
+
+  const initial = () => esc((String(member.email || '')[0] || '?').toUpperCase());
+  const whoHtml = () => `
+    <div class="hd-who"><span class="hd-av sm" aria-hidden="true">${initial()}</span>
+      <span><b>${esc(member.email)}</b><small>สมาชิก</small></span></div>
+    <div class="hd-wallet">
+      <span><small>ยอดเงินคงเหลือ</small><b class="hd-balnum">${balance === null ? '—' : esc(baht(balance))}</b></span>
+      <a class="hd-topup" href="wallet.html">${ICON.plus}เติมเงิน</a>
+    </div>`;
+
+  async function logout(btn) {
+    btn.disabled = true;
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    location.href = './';
+  }
+
+  // ---------- เมนูบัญชี (คอม) ----------
+  function accountMenu() {
+    acct.innerHTML = `
+      <button type="button" class="hd-av" id="member-link" aria-label="บัญชีของฉัน" aria-expanded="false" aria-controls="hd-menu">${initial()}</button>
+      <div class="hd-menu" id="hd-menu" hidden>
+        ${whoHtml()}
+        <nav class="hd-tiles" aria-label="ทางลัด">
+          <a href="${ordersHref}">${ICON.receipt}ออเดอร์ของฉัน</a>
+          <a href="wallet.html#hist">${ICON.history}ประวัติเติมเงิน</a>
+          <a href="account.html">${ICON.user}บัญชีของฉัน</a>
+        </nav>
+        <button type="button" class="hd-out">${ICON.logout}ออกจากระบบ</button>
+      </div>`;
+    const btn = acct.querySelector('.hd-av');
+    const menu = acct.querySelector('.hd-menu');
+    const open = (on) => {
+      menu.hidden = !on;
+      btn.setAttribute('aria-expanded', String(on));
+    };
+    btn.addEventListener('click', () => open(menu.hidden));
+    menu.addEventListener('click', (e) => e.target.closest('a') && open(false));
+    menu.querySelector('.hd-out').addEventListener('click', (e) => logout(e.currentTarget));
+    document.addEventListener('click', (e) => !acct.contains(e.target) && open(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        open(false);
+        btn.focus();
+      }
+    });
+  }
+
+  // ---------- เมนูมือถือ (☰) ----------
+  function drawerHtml() {
+    const row = (href, icon, label, key) =>
+      `<a class="dr-row" href="${href}"${key && key === active ? ' aria-current="page"' : ''}>${icon}<span>${label}</span></a>`;
+    return `
+      ${member ? whoHtml() : `
+        <div class="dr-guest">
+          <a class="btn btn-ink" href="${esc(loginHref())}">เข้าสู่ระบบ</a>
+          <a class="btn" href="signup.html">สมัครสมาชิก</a>
+        </div>`}
+      <div class="dr-list">
+        ${row('./', ICON.gamepad, 'เติมเกม', 'shop')}
+        ${row(ordersHref, ICON.receipt, 'ออเดอร์ของฉัน', 'orders')}
+        ${row('wallet.html', ICON.wallet, 'ยอดเงินและประวัติ', 'wallet')}
+        ${member ? row('account.html', ICON.user, 'บัญชีของฉัน', 'account') : ''}
+        <button type="button" class="dr-row dr-chat">${ICON.chat(20)}<span>แชทกับแอดมิน</span></button>
+        <button type="button" class="dr-row dr-theme" role="switch" aria-checked="${isDark()}">${ICON.moon}<span>ธีมมืด</span><i class="dr-switch" aria-hidden="true"></i></button>
+      </div>
+      ${member ? `<button type="button" class="hd-out">${ICON.logout}ออกจากระบบ</button>` : ''}`;
+  }
+
+  function setDrawer(on, { focus = true } = {}) {
+    drawer.hidden = !on;
+    scrim.hidden = !on;
+    burger.setAttribute('aria-expanded', String(on));
+    burger.setAttribute('aria-label', on ? 'ปิดเมนู' : 'เปิดเมนู');
+    burger.innerHTML = on ? ICON.close : ICON.menu;
+    document.body.classList.toggle('hd-locked', on);
+    if (on) drawer.querySelector('a, button')?.focus();
+    else if (focus) burger.focus();
+  }
+
+  function renderDrawer() {
+    drawer.innerHTML = drawerHtml();
+    drawer.querySelector('.dr-theme').addEventListener('click', toggleTheme);
+    drawer.querySelector('.dr-chat').addEventListener('click', () => {
+      setDrawer(false, { focus: false });
+      document.querySelector('.chat-launch')?.click();
+    });
+    drawer.querySelector('.hd-out')?.addEventListener('click', (e) => logout(e.currentTarget));
+  }
+  drawer.addEventListener('click', (e) => e.target.closest('a') && setDrawer(false, { focus: false }));
+
+  burger.addEventListener('click', () => setDrawer(drawer.hidden));
+  scrim.addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !drawer.hidden) setDrawer(false);
+  });
+  // ขยายจอจนเป็นคอม → ปิดเมนูมือถือ
+  window.matchMedia('(min-width: 900px)').addEventListener('change', (m) => m.matches && !drawer.hidden && setDrawer(false, { focus: false }));
+
+  renderDrawer();
+  syncTheme();
+  memberStatus().then((m) => {
+    member = m;
+    if (!member) {
+      acct.querySelector('a').href = loginHref();
+    } else {
+      accountMenu();
+      api('/api/me/wallet').then((w) => setBalance(w.balance), () => setBalance(null));
+    }
+    renderDrawer();
+    syncTheme();
+  });
+  return { setBalance };
+})();

@@ -74,7 +74,9 @@ async function create(fields) {
 
 // จุดเดียวที่เปลี่ยนสถานะออเดอร์ได้ → คืนออเดอร์ที่อัปเดตแล้ว หรือ throw TransitionError
 // (ฐานข้อมูล: ล็อกแถว → เช็ค → อัปเดต + history + audit ใน transaction เดียว แล้วค่อย emit)
-async function transition(id, to, actor, { from, patch, note } = {}) {
+// wallet: { userId, amountSatang (+ คืน / − ตัด), source, ref, note } → ตัด/คืนยอดเงินในจังหวะเดียวกัน
+//   ยอดไม่พอ → throw error code INSUFFICIENT_FUNDS และสถานะไม่เปลี่ยน (ใช้ผ่าน src/wallet.js)
+async function transition(id, to, actor, { from, patch, note, wallet } = {}) {
   if (!STATUSES.includes(to)) throw new TransitionError('invalid', 'สถานะไม่ถูกต้อง');
   if (!ACTORS.includes(actor)) throw new Error(`actor ไม่ถูกต้อง: ${actor}`);
   const fromList = from === undefined ? null : [].concat(from);
@@ -94,7 +96,7 @@ async function transition(id, to, actor, { from, patch, note } = {}) {
     const history = { status: to, at, by: actor, ...(cleanNote ? { note: cleanNote } : {}) };
     const audit = { at, orderId: id, action: 'status', from: prev, to, actor, ...(cleanNote ? { note: cleanNote } : {}) };
     return { patch: { ...safePatch, status: to, updatedAt: at }, history, audit };
-  });
+  }, wallet ? { ...wallet, orderId: id, actor } : null);
 
   bus.emit('status', id, to, order);
   return order;

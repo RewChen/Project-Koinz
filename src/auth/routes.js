@@ -3,7 +3,11 @@ const security = require('../security');
 const catalog = require('../catalog');
 const session = require('./session');
 const members = require('./members');
+const oauth = require('./oauth');
 const password = require('./password');
+const wallet = require('../wallet');
+const topups = require('../topups');
+const coupons = require('../coupons');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const HOUR = 60 * 60 * 1000;
@@ -71,6 +75,10 @@ function mount(app) {
     res.json({ member: req.member ? { email: req.member.user.email } : null });
   });
 
+  // เข้าสู่ระบบด้วย Google / Facebook (จำกัดครั้งต่อ IP เหมือนล็อกอินด้วยรหัส)
+  app.use('/api/auth/oauth', security.limits.memberLogin);
+  oauth.routes(app, { wrap });
+
   app.post('/api/auth/logout', wrap(async (req, res) => {
     await session.end(req, res);
     res.json({ ok: true });
@@ -128,10 +136,67 @@ function mount(app) {
   }));
 
   app.post('/api/me/delete', requireMember, limits.sensitive, wrap(async (req, res) => {
+    // ยังมียอดเงินเหลือ → ไม่ลบ (กันเงินลูกค้าหายไปกับบัญชี) ให้ใช้ให้หมดหรือติดต่อร้าน
+    if ((await wallet.balance(req.member.user.id)) > 0) {
+      return res.status(409).json({ error: 'บัญชีนี้ยังมียอดเงินเหลืออยู่ ใช้ให้หมดหรือติดต่อร้านก่อนลบบัญชี' });
+    }
     const r = await attempt(res, () => members.deleteAccount(req.member.user, (req.body || {}).password));
     if (!r) return;
     session.clearCookie(res);
     res.json({ ok: true });
+  }));
+
+  // กระเป๋าเงิน: ยอดคงเหลือ + 50 รายการล่าสุด (เงินเป็นบาท)
+  app.get('/api/me/wallet', requireMember, wrap(async (req, res) => {
+    const userId = req.member.user.id;
+    res.json({ balance: await wallet.balance(userId), entries: await wallet.history(userId, 50) });
+  }));
+
+  // เติมเงินด้วยซองอั่งเปา TrueMoney → 200 {status: credited, amount, balance} · 202 {status: pending} (ร้านตรวจต่อ)
+  // ซองใช้ไม่ได้ → 400 ข้อความภาษาไทย
+  app.post('/api/me/topups/truemoney', requireMember, security.limits.topup, wrap(async (req, res) => {
+    let r;
+    try {
+      r = await topups.redeemTrueMoney(req.member.user.id, (req.body || {}).link);
+    } catch (e) {
+      if (e instanceof topups.TopupError) return res.status(e.status).json({ error: e.message });
+      throw e;
+    }
+    if (r.status === 'rejected') return res.status(400).json({ error: r.message, id: r.id });
+    res.status(r.status === 'pending' ? 202 : 200).json(r);
+  }));
+
+  // ข้อผิดพลาดของช่องทางเติมเงิน → สถานะ + ข้อความภาษาไทย
+  const topupFail = (res, e) => {
+    if (e instanceof topups.TopupError || e instanceof coupons.CouponError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  };
+
+  // พร้อมเพย์: ระบุบาทเต็ม → 201 {id, amount (รวมสตางค์ที่ต้องโอน), qr, expiresAt}
+  app.post('/api/me/topups/promptpay', requireMember, security.limits.topup, wrap(async (req, res) => {
+    try {
+      res.status(201).json(await topups.createPromptPay(req.member.user.id, (req.body || {}).amount));
+    } catch (e) {
+      topupFail(res, e);
+    }
+  }));
+
+  // สถานะรายการเติมเงินของตัวเอง (หน้า QR ถามซ้ำจนเข้ายอด)
+  app.get('/api/me/topups/:id', requireMember, wrap(async (req, res) => {
+    try {
+      res.json(await topups.getForUser(req.member.user.id, String(req.params.id)));
+    } catch (e) {
+      topupFail(res, e);
+    }
+  }));
+
+  // คูปองเติมเงิน → 200 {amount, balance}
+  app.post('/api/me/topups/coupon', requireMember, security.limits.topup, wrap(async (req, res) => {
+    try {
+      res.json(await coupons.redeem(req.member.user.id, (req.body || {}).code));
+    } catch (e) {
+      topupFail(res, e);
+    }
   }));
 
   app.get('/api/me/orders', requireMember, wrap(async (req, res) => {

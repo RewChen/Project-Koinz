@@ -175,7 +175,7 @@ test('1.6 สมาชิกซื้อ: ออเดอร์เข้าบ�
   await expect(page).toHaveURL(/account\.html/);
 
   await openGame(page, 'rov');
-  await expect(page.locator('#member-link')).toHaveText('บัญชีของฉัน');
+  await expect(page.getByRole('link', { name: /^ยอดเงิน ฿/ })).toBeVisible(); // ล็อกอินแล้ว: แถบหัวแสดงยอดเงิน
   await page.getByRole('textbox', { name: 'OpenID' }).fill('555666777');
   await page.getByRole('radio', { name: /^คูปอง 35 ฿/ }).click();
   await payButton(page).click();

@@ -104,13 +104,14 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       RESEND_API_KEY: 're_secretresendkey12345',
       ADMIN_ALERT_WEBHOOK: 'https://discord.example/api/webhooks/secret-hook-777',
       MAIL_FROM: 'Koinz <secret-sender@example.com>',
+      TRUEMONEY_GIFT_PHONE: '0899991234',
     };
     const s = await startServer({ ...secrets, SHOP_FACEBOOK_URL: 'https://www.facebook.com/koinz' });
     try {
       const r = await s.req('GET', '/api/config');
       assert.deepEqual(Object.keys(r.body).sort(), [
         'autoFulfill', 'lineLoginEnabled', 'lookupEnabled', 'orderTtlMinutes', 'passwordResetEnabled',
-        'promptPayName', 'shop', 'shopLineUrl', 'shopName', 'siteBanner',
+        'promptPayName', 'shop', 'shopLineUrl', 'shopName', 'siteBanner', 'socialLogin', 'topupLimits', 'topupMethods',
       ]);
       assert.deepEqual(Object.keys(r.body.shop).sort(), [
         'dbdId', 'facebookName', 'facebookUrl', 'fulfillTargetMinutes', 'hours', 'legalName', 'lineId', 'lineUrl',

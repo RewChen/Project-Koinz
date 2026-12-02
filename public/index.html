@@ -7,18 +7,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <header class="site-top" data-active="shop"></header>
   <div class="wrap">
-    <header class="top">
-      <a class="logo" href="./"><span data-shop>Koinz</span></a>
-      <nav class="navlinks" aria-label="เมนูหลัก">
-        <a class="desk first" href="#games">เกมทั้งหมด</a>
-        <a href="#mine">ออเดอร์ของฉัน</a>
-        <a id="member-link" href="login.html">เข้าสู่ระบบ</a>
-      </nav>
-    </header>
 
     <main class="shop" id="shop">
       <nav class="chips" id="games" aria-label="เลือกเกม"><p class="empty">กำลังโหลดรายชื่อเกม…</p></nav>
@@ -45,15 +39,12 @@
         </div>
         <div class="co-fields" id="fields"></div>
         <div class="co-help" id="help"></div>
+        <fieldset class="paywith" id="paywith" hidden></fieldset>
         <div class="co-pay">
           <button class="btn btn-red" type="submit">ไปชำระเงิน <span id="arrow-d"></span></button>
         </div>
       </form>
 
-      <section class="mine" id="mine" aria-labelledby="mine-title">
-        <h2 id="mine-title">ออเดอร์ของฉัน</h2>
-        <div class="mine-list" id="mine-list"></div>
-      </section>
     </main>
 
     <footer class="site-foot">

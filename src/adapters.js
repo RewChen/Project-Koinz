@@ -131,4 +131,53 @@ async function sendMail({ to, subject, text }) {
   }
 }
 
-module.exports = { AdapterError, lookupEnabled, lookupNickname, fulfillTopup, sendAlert, sendMail, maskEmail };
+// ---------- ซองอั่งเปา TrueMoney (API ไม่ทางการของ gift.truemoney.com) ----------
+// final: true = ซองใช้ไม่ได้แน่นอน (ปฏิเสธได้เลย) · false = ไม่แน่ใจว่าเงินเข้าร้านหรือยัง → ให้แอดมินตรวจ
+class RedeemError extends Error {
+  constructor(final, message, detail = '') {
+    super(message);
+    this.final = final;
+    this.detail = detail; // รายละเอียดสำหรับแอดมิน (ไม่แสดงลูกค้า)
+  }
+}
+
+const TM_REJECT = {
+  VOUCHER_OUT_OF_STOCK: 'ซองนี้ถูกรับไปแล้ว หรือหมดแล้ว — สร้างซองใหม่แล้วลองอีกครั้ง',
+  VOUCHER_REDEEMED: 'ซองนี้ถูกรับไปแล้ว หรือหมดแล้ว — สร้างซองใหม่แล้วลองอีกครั้ง',
+  VOUCHER_EXPIRED: 'ซองนี้หมดอายุแล้ว — สร้างซองใหม่แล้วลองอีกครั้ง',
+  VOUCHER_NOT_FOUND: 'ไม่พบซองนี้ ตรวจลิงก์อีกครั้ง',
+  CANNOT_GET_OWN_VOUCHER: 'ซองนี้สร้างจากเบอร์ของร้านเอง ใช้เติมไม่ได้',
+};
+const TM_UNSURE = 'ระบบ TrueMoney ไม่ตอบตอนนี้ ร้านจะตรวจสอบซองนี้ให้ ยอดจะเข้าเมื่อตรวจเสร็จ';
+
+// รับซองเข้าเบอร์ร้าน → { amountSatang } (ยอดที่ร้านได้รับจริง) หรือ throw RedeemError
+async function redeemTrueMoneyGift(code) {
+  let res, data;
+  try {
+    res = await fetch(`${config.trueMoneyGiftApiUrl}/campaign/vouchers/${encodeURIComponent(code)}/redeem`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ mobile: config.trueMoneyGiftPhone, voucher_hash: code }),
+      signal: AbortSignal.timeout(10000),
+    });
+    data = await res.json().catch(() => null);
+  } catch (e) {
+    throw new RedeemError(false, TM_UNSURE, e.name === 'TimeoutError' ? 'หมดเวลา 10 วินาที' : `เชื่อมต่อไม่ได้: ${e.message}`);
+  }
+  const code_ = data && data.status && String(data.status.code || '');
+  if (code_ === 'SUCCESS') {
+    const d = data.data || {};
+    const baht = Number((d.my_ticket && d.my_ticket.amount_baht) ?? (d.voucher && d.voucher.redeemed_amount_baht));
+    const amountSatang = Math.round(baht * 100);
+    if (!Number.isSafeInteger(amountSatang) || amountSatang <= 0) {
+      throw new RedeemError(false, TM_UNSURE, 'รับซองสำเร็จแต่อ่านยอดเงินไม่ได้');
+    }
+    return { amountSatang };
+  }
+  if (code_ && TM_REJECT[code_]) throw new RedeemError(true, TM_REJECT[code_], code_);
+  throw new RedeemError(false, TM_UNSURE, `HTTP ${res.status}${code_ ? ` · ${code_}` : ''}`.slice(0, 200));
+}
+
+module.exports = {
+  AdapterError, lookupEnabled, lookupNickname, fulfillTopup, sendAlert, sendMail, maskEmail, RedeemError, redeemTrueMoneyGift,
+};

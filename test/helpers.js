@@ -18,6 +18,7 @@ const BASE_ENV = {
   ADMIN_PASSWORD,
   RATE_LIMIT_OFF: '1',
   ORDER_TTL_MINUTES: '5',
+  PROMPTPAY_ID: '', // ไม่ตั้ง = ปิดเติมเงินผ่านพร้อมเพย์ (QR ออเดอร์ใช้เบอร์ตัวอย่าง)
   SHOP_LINE_URL: '',
   SHOP_LINE_ID: '',
   SHOP_FACEBOOK_URL: '',
@@ -184,7 +185,7 @@ const newEmail = () => `member${Date.now().toString(36)}${seq++}@example.com`;
 
 function browser(s) {
   const jar = {};
-  async function call(method, url, body, headers = {}) {
+  async function call(method, url, body, headers = {}, opts = {}) {
     const cookie = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await fetch(s.base + url, {
       method,
@@ -195,6 +196,7 @@ function browser(s) {
         ...headers,
       },
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+      ...opts,
     });
     const setCookies = res.headers.getSetCookie();
     for (const c of setCookies) {
@@ -213,6 +215,8 @@ function browser(s) {
   return {
     jar,
     get: (url, headers) => call('GET', url, undefined, headers),
+    // ไม่ตาม redirect (เทส OAuth: ดู Location ที่เซิร์ฟเวอร์ส่งกลับ)
+    open: (url) => call('GET', url, undefined, {}, { redirect: 'manual' }),
     post: (url, body = {}, headers) => call('POST', url, body, headers),
     signup: (email, pw = GOOD_PW, extra = {}) =>
       call('POST', '/api/auth/signup', { email, password: pw, acceptTerms: true, ...extra }),

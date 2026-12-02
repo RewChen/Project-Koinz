@@ -27,17 +27,6 @@
   const fullDate = (iso) => new Date(iso).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' });
 
   // ---------- วาดหน้า ----------
-  function headerHtml() {
-    return `
-      <header class="top">
-        <a class="logo" href="./"><span data-shop>${esc(cfg.shopName || 'Koinz')}</span></a>
-        <nav class="navlinks" aria-label="เมนูหลัก">
-          <a class="first" href="./"><span class="m-only">เติมเกม</span><span class="d-only">เกมทั้งหมด</span></a>
-          <a class="desk" href="account.html" aria-current="page">บัญชีของฉัน</a>
-        </nav>
-      </header>`;
-  }
-
   function claimHtml() {
     const list = claimable();
     if (!list.length) return '';
@@ -92,7 +81,7 @@
     const changed = location.hash === '#password-changed';
     if (changed) history.replaceState(null, '', location.pathname + location.search);
     document.title = `บัญชีของฉัน — ${cfg.shopName || 'Koinz'}`;
-    app.innerHTML = headerHtml() + `
+    app.innerHTML = `
       <div class="acct-head">
         <p>${esc(me.email)}</p>
         <h1>บัญชีของฉัน</h1>
@@ -106,15 +95,18 @@
             <h2 id="players-title" tabindex="-1">ผู้เล่นที่บันทึกไว้</h2>
             <div id="players-slot">${playersHtml()}</div>
           </section>
-          <section aria-labelledby="orders-title">
-            <h2 id="orders-title" tabindex="-1">ออเดอร์ล่าสุด</h2>
+          <section aria-labelledby="orders-title" id="orders">
+            <h2 id="orders-title" tabindex="-1">ออเดอร์ของฉัน</h2>
             <div id="orders-slot">${ordersHtml()}</div>
           </section>
         </div>
         <aside class="acct-side" aria-label="ความปลอดภัยของบัญชี">
           <h2>ความปลอดภัย</h2>
           <p class="since">สมาชิกตั้งแต่ ${esc(fullDate(me.createdAt))} · ใช้งานอยู่ ${Number(me.sessionCount) || 1} อุปกรณ์</p>
-          <a class="menu-row" href="reset.html?mode=change">เปลี่ยนรหัสผ่าน<span class="chev-r">${ICON.next}</span></a>
+          ${me.hasPassword === false
+            // สมัครผ่าน Google/Facebook: ยังไม่มีรหัสผ่าน → ตั้งผ่านลิงก์ทางอีเมล (ถ้าร้านเปิดระบบส่งอีเมล)
+            ? (cfg.passwordResetEnabled ? `<a class="menu-row" href="forgot.html">ตั้งรหัสผ่าน (ไว้เข้าสู่ระบบด้วยอีเมล)<span class="chev-r">${ICON.next}</span></a>` : '')
+            : `<a class="menu-row" href="reset.html?mode=change">เปลี่ยนรหัสผ่าน<span class="chev-r">${ICON.next}</span></a>`}
           <button type="button" class="menu-row" id="logout-all">ออกจากระบบทุกอุปกรณ์<span class="chev-r">${ICON.next}</span></button>
           <button type="button" class="menu-row danger" id="logout">ออกจากระบบ</button>
           <button type="button" class="small-link" id="open-delete">ลบบัญชี</button>
@@ -137,13 +129,18 @@
             <li>ออเดอร์เก่ายังเก็บไว้ตามกฎหมายบัญชี แต่ไม่ผูกกับคุณแล้ว</li>
           </ul>
           <input class="sr-only" type="email" autocomplete="username" value="${esc(me.email)}" tabindex="-1" aria-hidden="true" readonly>
+          ${me.hasPassword === false ? `
+          <div class="capsule stacked tall">
+            <label class="mini" for="del-pw">พิมพ์อีเมลของบัญชีเพื่อยืนยัน</label>
+            <input id="del-pw" type="email" autocomplete="off" maxlength="320" placeholder="${esc(me.email)}" aria-describedby="del-err">
+          </div>` : `
           <div class="pw-wrap">
             <div class="capsule stacked tall has-toggle">
               <label class="mini" for="del-pw">ยืนยันด้วยรหัสผ่าน</label>
               <input id="del-pw" type="password" autocomplete="current-password" maxlength="1024" aria-describedby="del-err">
             </div>
             <button type="button" class="pw-toggle" data-for="del-pw" aria-label="แสดงรหัสผ่าน" aria-pressed="false">${ICON.eye(false)}</button>
-          </div>
+          </div>`}
           <div class="alert-box" id="del-err" role="alert"></div>
           <div class="sheet-acts">
             <button type="button" class="btn" id="del-cancel">ยกเลิก</button>
@@ -185,7 +182,7 @@
       e.preventDefault();
       const err = $('#del-err'), go = $('#del-go');
       if (!pw.value) {
-        err.textContent = 'กรอกรหัสผ่านเพื่อยืนยัน';
+        err.textContent = me.hasPassword === false ? 'พิมพ์อีเมลของบัญชีเพื่อยืนยัน' : 'กรอกรหัสผ่านเพื่อยืนยัน';
         pw.setAttribute('aria-invalid', 'true');
         return pw.focus();
       }
@@ -272,9 +269,10 @@
       players = saved;
       games = new Map(gameList.map((g) => [g.slug, g]));
       render();
+      // มาจากลิงก์ "ออเดอร์ของฉัน" (แถบหัว/เมนู) → เลื่อนไปที่รายการออเดอร์
+      if (location.hash === '#orders') $('#orders').scrollIntoView();
     })
     .catch((e) => {
-      app.innerHTML = `<header class="top"><a class="logo" href="./"><span data-shop>Koinz</span></a></header>
-        <p class="error" role="alert">${esc(e.message)}</p>`;
+      app.innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`;
     });
 })();

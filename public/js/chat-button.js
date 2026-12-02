@@ -49,12 +49,14 @@
       order.hidden = false;
     }
 
-    // จอแคบ: ปุ่มอยู่ในแถบหัว (ลอยทับจะบังข้อความเตือน/ปุ่มท้ายจอ) · จอคอมหรือยังไม่มีหัว: ลอยมุมขวาล่าง
+    // แถบหัวหน้าร้าน (header.site-top): ปุ่มอยู่ในหัวทุกขนาดจอ ตามดีไซน์ navbar
+    // หน้าอื่น — จอแคบ: อยู่ในแถบหัว (ลอยทับจะบังข้อความเตือน/ปุ่มท้ายจอ) · จอคอมหรือยังไม่มีหัว: ลอยมุมขวาล่าง
     const narrow = window.matchMedia('(max-width: 899px)');
     function place() {
-      const header = narrow.matches
+      const slot = document.querySelector('header.site-top .hd-chat');
+      const header = !slot && narrow.matches
         && [...document.querySelectorAll('header.top, header.o-top')].find((h) => h.getClientRects().length);
-      const target = header || root;
+      const target = slot || header || root;
       if (launcher.parentElement !== target) target.appendChild(launcher);
     }
     place();
