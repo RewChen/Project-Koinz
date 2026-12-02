@@ -602,11 +602,22 @@ describe('Phase 3 — หลังบ้าน', () => {
     r = await s.req('PUT', '/api/admin/games', priced, auth);
     assert.match(r.body.error, /ทศนิยม/);
 
+    // รูปปกต้องเป็นไฟล์ใน img/games/ (กัน URL ภายนอกและ path แปลก ๆ)
+    for (const cover of ['https://evil.example/x.png', '../secret.png', 'img/games/rov.svg', 'img/games/../x.png']) {
+      const bc = structuredClone(games);
+      bc[0].cover = cover;
+      r = await s.req('PUT', '/api/admin/games', bc, auth);
+      assert.equal(r.status, 400, cover);
+      assert.match(r.body.error, /cover/);
+    }
+
     const ok = structuredClone(games);
     ok[0].packages[0].price = 36;
+    ok[0].cover = 'img/games/rov.webp';
     r = await s.req('PUT', '/api/admin/games', ok, auth);
     assert.equal(r.status, 200);
     assert.equal((await s.req('GET', '/api/games/rov')).body.packages[0].price, 36);
+    assert.equal((await s.req('GET', '/api/games')).body.find((g) => g.slug === 'rov').cover, 'img/games/rov.webp');
     assert.ok((await s.readData('audit')).some((a) => a.action === 'games_update' && a.actor === 'admin'));
   });
 });

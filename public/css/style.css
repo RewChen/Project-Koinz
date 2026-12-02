@@ -110,6 +110,51 @@ svg { flex: none; }
 .navlinks .desk { display: none; }
 .order-ref { font-size: 13px; color: var(--muted); }
 
+/* แถบหัวหน้าร้าน (common.js → siteHeader) — เต็มความกว้างจอ พื้นขาว เส้นล่าง · มือถือแถวเดียว ไม่ตกบรรทัด */
+.site-top { background: var(--card); border-bottom: 1px solid var(--line); }
+.hd-in {
+  display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1200px; min-height: 64px;
+  margin: 0 auto; padding: 10px var(--gutter);
+}
+.hd-in .logo { min-width: 0; }
+.hd-in .logo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-top .navlinks { display: none; }
+.hd-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.hd-chat { display: contents; }
+.hd-bal {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink);
+  font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.hd-bal[hidden] { display: none; }
+.hd-bal:hover { border-color: var(--ink); }
+.site-top .chat-launch {
+  flex: none; width: 44px; min-height: 44px; padding: 0;
+  border-color: var(--line); background: var(--card); color: var(--ink);
+}
+.site-top .chat-launch:hover { border-color: var(--ink); background: var(--card); color: var(--ink); }
+.site-top .chat-launch > span:not(.chat-launch-icon) { display: none; }
+.hd-acct { position: relative; flex: none; }
+.hd-av {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--ink); color: var(--on-dark); font: 600 16px/1 var(--font);
+}
+.hd-av[aria-expanded="true"], .hd-av:hover { background: var(--ink-2); }
+.hd-login {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px;
+  background: var(--ink); color: var(--on-dark); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.hd-login:hover { background: var(--ink-2); }
+.hd-menu {
+  position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; display: grid; gap: 2px;
+  width: max-content; min-width: 220px; max-width: calc(100vw - 2 * var(--gutter)); padding: 8px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--card);
+}
+.hd-menu[hidden] { display: none; }
+.hd-menu p { margin: 0 0 4px; padding: 6px 12px 10px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.hd-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; color: var(--ink); font-size: 14px; text-decoration: none; }
+.hd-menu a:hover { background: var(--row-hi); }
+
 /* ---------- ปุ่ม ---------- */
 .btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -184,13 +229,26 @@ svg { flex: none; }
    หน้าแรก + เติมเกม (index.html)
    ===================================================================== */
 .shop { display: flex; flex-direction: column; }
-.chips { display: flex; gap: 8px; padding: 10px var(--gutter) 4px; margin: 0 calc(-1 * var(--gutter)); overflow-x: auto; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
+/* การ์ดเกม: รูปปก 3:4 + ชื่อ · มือถือเลื่อนแนวนอน · ไม่มีรูป = ตัวอักษรบนสีของเกม */
+.chips { padding-top: 16px; }
+.games-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+.game-row { display: flex; gap: 10px; padding: 2px var(--gutter) 4px; margin: 0 calc(-1 * var(--gutter)); overflow-x: auto; scrollbar-width: none; }
+.game-row::-webkit-scrollbar { display: none; }
 .chip {
-  flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 6px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap;
+  flex: none; display: flex; flex-direction: column; gap: 6px; width: 92px; padding: 0; border: 0;
+  background: transparent; color: var(--ink); font: 600 13px/1.3 var(--font); text-align: left;
 }
-.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-dark); }
+.cover {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; overflow: hidden;
+  border-radius: 16px; background: var(--c, var(--ink-2)); color: var(--on-dark);
+}
+.cover b { font-size: 28px; font-weight: 700; }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.chip .cover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 3px solid transparent; }
+.chip:hover .cover::after { border-color: var(--ring); }
+.chip[aria-pressed="true"] .cover::after { border-color: var(--ink); outline: 2px solid var(--card); outline-offset: -5px; }
+.gname { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chip[aria-pressed="true"] .gname { color: var(--ink); }
 .ini {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: var(--c, var(--ink-2)); color: var(--on-dark); font-size: 13px; font-weight: 700;
@@ -469,10 +527,18 @@ svg { flex: none; }
   .shop {
     display: grid; column-gap: 48px; padding: 28px 0 40px;
     grid-template-columns: minmax(0, 1fr) minmax(380px, 480px);
-    grid-template-areas: "chips head" "stage packs" "stage checkout" "stage ." "mine mine";
-    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-areas: "chips chips" "stage head" "stage packs" "stage checkout" "stage ." "mine mine";
+    grid-template-rows: auto auto auto auto 1fr auto;
   }
-  .chips { grid-area: chips; flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; align-self: start; }
+  .chips { grid-area: chips; padding: 0 0 24px; align-self: start; }
+  .games-title { font-size: 16px; margin-bottom: 12px; }
+  .game-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 14px; overflow: visible; padding: 0; margin: 0; }
+  .chip { width: auto; font-size: 14px; }
+  .site-top .navlinks { display: flex; gap: 4px; margin-left: 28px; }
+  .site-top .navlinks a { min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--ink-2); font-size: 14px; }
+  .site-top .navlinks a:hover { color: var(--ink); background: var(--row-hi); }
+  .site-top .navlinks a[aria-current="page"] { background: var(--line-soft); color: var(--ink); font-weight: 600; }
+  .hd-in { min-height: 72px; gap: 12px; }
   .stage { grid-area: stage; min-height: 440px; justify-content: center; gap: 8px; }
   .pile { width: 440px; max-width: 100%; height: auto; aspect-ratio: 192 / 212; }
   .stage .pile { width: 100%; max-width: 440px; }
@@ -927,10 +993,6 @@ a.contact-card:hover { color: var(--ink); background: var(--row-hi); }
 @media (min-width: 900px) {
   .checkout:has(.paywith:not([hidden])) { grid-template-areas: "fields fields" "help help" "payw payw" "sum pay"; }
   .paywith { padding: 0; margin: 4px 0 18px; }
-}
-@media (max-width: 899px) {
-  /* มือถือตอนล็อกอิน: หัวมีที่ไม่พอ → "ออเดอร์ของฉัน" (แค่เลื่อนลงในหน้าเดียวกัน) หลบให้ลิงก์ยอดเงิน ตามดีไซน์ */
-  .navlinks:has(#wallet-link:not([hidden])) a[href="#mine"] { display: none; }
 }
 .w-pending { margin-bottom: 16px; }
 .w-pending h2 { font-size: 16px; }

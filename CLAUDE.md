@@ -24,7 +24,8 @@ src/adapters.js      lookupNickname, fulfillTopup, sendAlert
 src/security.js      rate limit (hit() ต่อ key), security headers + CSP/HSTS, CORS, sameOriginOnly (กัน CSRF), noStore
 src/auth/            สมาชิก: password.js (scrypt + นโยบาย + data/common-passwords.txt), session.js (cookie koinz_sid, เก็บ sha256), members.js (สมัคร/ล็อกอิน/ล็อกบัญชี), routes.js (/api/auth/*, /api/me/*)
 src/app.js           createApp(): ทุก route
-public/js/config.js  window.KOINZ_API (ค่าว่าง = โดเมนเดียวกัน) · common.js มี api(), apiUrl(), esc(), STATUS, ICON, remember, playerText(), fillShopInfo()
+public/js/config.js  window.KOINZ_API (ค่าว่าง = โดเมนเดียวกัน) · common.js มี api(), apiUrl(), esc(), STATUS, ICON, remember, playerText(), fillShopInfo(), siteHeader (วาด <header class="site-top"> ของ index/wallet/account/about)
+public/img/games/    รูปปกเกม (games.json → cover) ไม่มีรูป = ตัวอักษรบนสีของเกม
 public/js/pile.js    renderPile(svg, level, label) + pileLevel(packages, id) — กองเหรียญ voxel
 public/index.html    หน้าแรก + เติมเกม (?game=<slug>) · game.html เป็นแค่ redirect · order.html มี 4 มุมมองตามสถานะ
 public/wallet.html   ยอดเงิน + ประวัติ (js/wallet.js) · ดีไซน์: https://claude.ai/artifact/BFaw9f73j9PvyqciestiBh

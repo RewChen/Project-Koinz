@@ -33,7 +33,8 @@ const ICON = (() => {
     close: svg(16, 2, '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'),
     chat: (s = 22) => svg(s, 1.9, '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>'),
     external: (s = 22) => svg(s, 1.9, '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>'),
-    link: svg(18, 1.9, '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+    wallet: svg(18, 1.9, '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v4"/><path d="M4 7.5v10A2.5 2.5 0 0 0 6.5 20H20V9H6.5A2.5 2.5 0 0 1 4 7.5z"/><path d="M16 14.5h.01"/>'),
+    link: svg(18, 1.9,'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   };
 })();
 
@@ -246,3 +247,72 @@ shopConfig.then((c) => {
     document.body.prepend(bar);
   }
 });
+
+// ---------- แถบหัวหน้าร้าน (index, wallet, account, about) ----------
+// <header class="site-top" data-active="shop|wallet|account"> → วาดให้อัตโนมัติ
+// มือถือ: โลโก้ | ยอดเงิน | แชท (chat-button.js ใส่ใน .hd-chat) | วงกลมบัญชี · คอม: + ลิงก์เมนู
+const siteHeader = (() => {
+  const header = document.querySelector('header.site-top');
+  if (!header) return { setBalance() {} };
+  const active = header.dataset.active || '';
+  const mineHref = active === 'shop' ? '#mine' : './#mine';
+  const links = [['shop', './', 'เติมเกม'], ['mine', mineHref, 'ออเดอร์ของฉัน'], ['wallet', 'wallet.html', 'ยอดเงิน']];
+  header.innerHTML = `
+    <div class="hd-in">
+      <a class="logo" href="./"><span data-shop>Koinz</span></a>
+      <nav class="navlinks" aria-label="เมนูหลัก">
+        ${links.map(([k, href, label]) => `<a href="${href}"${k === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
+      </nav>
+      <div class="hd-acts">
+        <a class="hd-bal" href="wallet.html" hidden></a>
+        <span class="hd-chat"></span>
+        <div class="hd-acct"><a class="hd-login" id="member-link" href="login.html">เข้าสู่ระบบ</a></div>
+      </div>
+    </div>`;
+  const bal = header.querySelector('.hd-bal');
+  const acct = header.querySelector('.hd-acct');
+
+  function setBalance(n) {
+    if (n === null || n === undefined) return void (bal.hidden = true);
+    bal.innerHTML = `${ICON.wallet}<span>${esc(baht(n))}</span>`;
+    bal.setAttribute('aria-label', `ยอดเงิน ${baht(n)}`);
+    bal.hidden = false;
+  }
+
+  function accountMenu(member) {
+    const email = String(member.email || '');
+    acct.innerHTML = `
+      <button type="button" class="hd-av" id="member-link" aria-label="บัญชีของฉัน" aria-expanded="false" aria-controls="hd-menu">${esc((email[0] || '?').toUpperCase())}</button>
+      <div class="hd-menu" id="hd-menu" hidden>
+        <p>${esc(email)}</p>
+        <a href="${mineHref}">ออเดอร์ของฉัน</a>
+        <a href="wallet.html">ยอดเงิน</a>
+        <a href="account.html">บัญชีของฉัน</a>
+      </div>`;
+    const btn = acct.querySelector('.hd-av');
+    const menu = acct.querySelector('.hd-menu');
+    const open = (on) => {
+      menu.hidden = !on;
+      btn.setAttribute('aria-expanded', String(on));
+    };
+    btn.addEventListener('click', () => open(menu.hidden));
+    menu.addEventListener('click', (e) => e.target.closest('a') && open(false));
+    document.addEventListener('click', (e) => !acct.contains(e.target) && open(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        open(false);
+        btn.focus();
+      }
+    });
+  }
+
+  memberStatus().then((member) => {
+    if (!member) {
+      acct.querySelector('a').href = loginHref();
+      return;
+    }
+    accountMenu(member);
+    api('/api/me/wallet').then((w) => setBalance(w.balance), () => setBalance(null));
+  });
+  return { setBalance };
+})();

@@ -12,18 +12,6 @@
   const SOURCE = { order: 'จ่ายออเดอร์', refund: 'คืนเงินออเดอร์', admin: 'ร้านปรับยอดให้', truemoney: 'ซองอั่งเปา TrueMoney' };
   const signed = (n) => `${n > 0 ? '+' : '−'}${baht(Math.abs(n))}`;
 
-  function headerHtml(shopName) {
-    return `
-      <header class="top">
-        <a class="logo" href="./"><span data-shop>${esc(shopName || 'Koinz')}</span></a>
-        <nav class="navlinks" aria-label="เมนูหลัก">
-          <a class="first" href="./">เติมเกม</a>
-          <a href="wallet.html" aria-current="page">ยอดเงิน</a>
-          <a href="account.html">บัญชีของฉัน</a>
-        </nav>
-      </header>`;
-  }
-
   function entryHtml(e) {
     const what = SOURCE[e.source] || 'รายการ';
     const detail = [thaiTime(e.createdAt), e.orderId, e.source === 'admin' ? e.note : ''].filter(Boolean).join(' · ');
@@ -111,7 +99,7 @@
   function render(cfg, w, done = null) {
     document.title = `ยอดเงิน — ${cfg.shopName || 'Koinz'}`;
     const methods = Array.isArray(cfg.topupMethods) ? cfg.topupMethods : [];
-    app.innerHTML = headerHtml(cfg.shopName) + `
+    app.innerHTML = `
       <main class="wallet-main">
         <h1>ยอดเงิน</h1>
         <div class="wallet-grid">

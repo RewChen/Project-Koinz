@@ -102,10 +102,11 @@ for (const size of PHONES) {
       await expectInHeader(page);
     });
 
-    test('หน้าแรกตอนล็อกอิน (ลิงก์ในหัวยาวขึ้น): ปุ่มยังอยู่แถวเดียวกัน', async ({ page }) => {
+    test('หน้าแรกตอนล็อกอิน (มียอดเงิน + วงกลมบัญชี): ปุ่มยังอยู่แถวเดียวกัน', async ({ page }) => {
       await newMember(page);
       await page.goto('/');
-      await expect(page.locator('#member-link')).toHaveText('บัญชีของฉัน');
+      await expect(page.getByRole('button', { name: 'บัญชีของฉัน' })).toBeVisible();
+      await expect(page.getByRole('link', { name: /^ยอดเงิน ฿/ })).toBeVisible();
       await expectInHeader(page);
     });
 
@@ -139,6 +140,11 @@ test.describe('จอคอม', () => {
       inHeader: !!el.closest('header'),
     }))).toEqual({ fixed: 'fixed', inHeader: false });
   };
+
+  test('หน้าแรก: ปุ่มแชทอยู่ในแถบหัวเป็นไอคอนกลม (ดีไซน์ navbar)', async ({ page }) => {
+    await page.goto('/');
+    await expectInHeader(page);
+  });
 
   test('ปุ่มแชทลอยมุมขวาล่างเหมือนเดิม และย้ายตามเมื่อปรับขนาดจอ', async ({ page, request }) => {
     await newOrderPage(page, request);

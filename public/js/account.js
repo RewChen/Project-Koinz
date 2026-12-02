@@ -27,17 +27,6 @@
   const fullDate = (iso) => new Date(iso).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' });
 
   // ---------- วาดหน้า ----------
-  function headerHtml() {
-    return `
-      <header class="top">
-        <a class="logo" href="./"><span data-shop>${esc(cfg.shopName || 'Koinz')}</span></a>
-        <nav class="navlinks" aria-label="เมนูหลัก">
-          <a class="first" href="./"><span class="m-only">เติมเกม</span><span class="d-only">เกมทั้งหมด</span></a>
-          <a class="desk" href="account.html" aria-current="page">บัญชีของฉัน</a>
-        </nav>
-      </header>`;
-  }
-
   function claimHtml() {
     const list = claimable();
     if (!list.length) return '';
@@ -92,7 +81,7 @@
     const changed = location.hash === '#password-changed';
     if (changed) history.replaceState(null, '', location.pathname + location.search);
     document.title = `บัญชีของฉัน — ${cfg.shopName || 'Koinz'}`;
-    app.innerHTML = headerHtml() + `
+    app.innerHTML = `
       <div class="acct-head">
         <p>${esc(me.email)}</p>
         <h1>บัญชีของฉัน</h1>
@@ -274,7 +263,6 @@
       render();
     })
     .catch((e) => {
-      app.innerHTML = `<header class="top"><a class="logo" href="./"><span data-shop>Koinz</span></a></header>
-        <p class="error" role="alert">${esc(e.message)}</p>`;
+      app.innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`;
     });
 })();

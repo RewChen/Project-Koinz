@@ -13,11 +13,15 @@ let payChosen = false;        // ลูกค้ากดเลือกเอ�
 const fieldId = (f) => 'f-' + f.name;
 
 // ---------- ชิปเลือกเกม ----------
+// การ์ดเกม: รูปปก (games.json → cover) · ไม่มีรูปหรือโหลดไม่ได้ = ตัวอักษรบนสีของเกม
 function renderChips() {
-  $('#games').innerHTML = games.map((g) => `
+  $('#games').innerHTML = '<h2 class="games-title">เลือกเกม</h2><div class="game-row">' + games.map((g) => `
     <button type="button" class="chip" data-slug="${esc(g.slug)}" aria-pressed="${g.slug === (game && game.slug)}">
-      <span class="ini" style="--c:${esc(g.color)}" aria-hidden="true">${esc(g.initial)}</span>${esc(g.name)}
-    </button>`).join('');
+      <span class="cover" style="--c:${esc(g.color)}" aria-hidden="true"><b>${esc(g.initial)}</b>${
+        g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy" decoding="async">` : ''}</span>
+      <span class="gname">${esc(g.name)}</span>
+    </button>`).join('') + '</div>';
+  document.querySelectorAll('#games .cover img').forEach((img) => img.addEventListener('error', () => img.remove()));
   document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => selectGame(b.dataset.slug, true)));
 }
 
@@ -36,7 +40,7 @@ async function selectGame(slug, userAction) {
   document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.slug === slug));
   // มือถือ: เลื่อนแถวชิปให้เห็นเกมที่เลือก (เลื่อนเฉพาะแนวนอน ไม่เลื่อนทั้งหน้า)
   const chip = document.querySelector(`.chip[aria-pressed="true"]`);
-  const row = $('#games');
+  const row = $('#games .game-row');
   if (chip && row.scrollWidth > row.clientWidth) {
     const left = chip.offsetLeft - row.offsetLeft;
     if (left < row.scrollLeft || left + chip.offsetWidth > row.scrollLeft + row.clientWidth) {
@@ -131,11 +135,7 @@ async function loadWallet() {
   } catch {
     walletBalance = null; // ดึงยอดไม่ได้ → จ่ายด้วย QR แบบเดิม
   }
-  const link = $('#wallet-link');
-  if (walletBalance !== null) {
-    link.textContent = `ยอดเงิน ${baht(walletBalance)}`;
-    link.hidden = false;
-  }
+  siteHeader.setBalance(walletBalance);
   renderPayWith();
 }
 
@@ -354,18 +354,14 @@ async function showAccountOrders() {
 
 // ---------- เริ่ม ----------
 $('#arrow-d').outerHTML = ICON.arrow(18);
-// ลิงก์สมาชิกใน header + UID ที่บันทึกในบัญชี
+// ออเดอร์ + ยอดเงิน + UID ที่บันทึกในบัญชี (ลิงก์สมาชิกในแถบหัวอยู่ใน common.js)
 const memberReady = memberStatus().then(async (member) => {
-  const link = $('#member-link');
   if (!member) {
-    link.href = loginHref();
     renderMine(myOrders.list(), 'ยังไม่มีออเดอร์จากเครื่องนี้');
     return;
   }
   showAccountOrders(); // ไม่ต้องรอ: หน้าเลือกเกมขึ้นได้ก่อน
   loadWallet();
-  link.textContent = 'บัญชีของฉัน';
-  link.href = 'account.html';
   const list = await api('/api/me/players').catch(() => []);
   savedPlayers = new Map(list.map((p) => [p.gameSlug, p]));
 });

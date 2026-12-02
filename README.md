@@ -224,7 +224,7 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | Method | Path | ใช้ทำอะไร |
 |---|---|---|
 | GET | `/api/config` | `{shopName, promptPayName, shopLineUrl, lookupEnabled, autoFulfill, orderTtlMinutes, topupMethods, siteBanner, passwordResetEnabled, lineLoginEnabled}` |
-| GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, currency, initial, minPrice`) |
+| GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, cover, currency, initial, minPrice`) |
 | GET | `/api/games/:slug` | เกม + `fields` + `packages` (ไม่มี `sku`/`cost`) |
 | POST | `/api/player/lookup` | `{gameSlug, playerInputs}` → `{nickname, mock}` · 404 ถ้ายังไม่เปิดระบบหรือไม่พบผู้เล่น · 30 ครั้ง/นาที |
 | POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token, owned: true}` (key ซ้ำของตัวเอง → `200` ออเดอร์เดิม, ของคนอื่น → `409`) · 20 ครั้ง/นาที · **ต้องล็อกอิน** (ไม่ได้ล็อกอิน → `401`) และ `Origin` ต้องเป็นเว็บเอง (ไม่งั้น `403`) · ผูกกับบัญชี + จำ UID (`owned: true` = หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) · ออเดอร์ guest เก่ายังเปิด/แจ้งโอนด้วยลิงก์ token ได้ |
@@ -350,6 +350,7 @@ Idempotency-Key: {orderId}
   "slug": "mobile-legends", "name": "Mobile Legends", "category": "MOBA",
   "color": "#2F7FD1", "currency": "เพชร", "active": true,
   "initial": "M",                          // ไม่ใส่ = ตัวแรกของชื่อ
+  "cover": "img/games/mobile-legends.webp", // รูปปก 3:4 ใน public/img/games/ (webp/png/jpg/avif) ไม่ใส่ = ตัวอักษรบนสี color
   "fields": [                              // ช่องข้อมูลผู้เล่น เรียงตามที่แสดง (required ไม่ใส่ = true)
     { "name": "uid", "label": "User ID", "placeholder": "เช่น 123456789", "hint": "…",
       "pattern": "^[0-9]{5,12}$", "patternHint": "ใส่เฉพาะตัวเลข", "inputmode": "numeric" },
@@ -361,6 +362,8 @@ Idempotency-Key: {orderId}
   ]
 }
 ```
+
+รูปปกเกม: วางไฟล์ใน `public/img/games/` (แนะนำ 600×800 px แบบ webp) แล้วใส่ `cover` ให้ตรงชื่อไฟล์ — ใช้รูปที่ร้านมีสิทธิ์ใช้ เช่น ชุดรูปจาก supplier หรือ press kit ทางการของเกม · URL ภายนอกใช้ไม่ได้ (CSP `img-src 'self'`)
 
 แก้ได้ทั้งในหลังบ้าน (แท็บ "เกมและราคา") หรือแก้ไฟล์ตรง ๆ ระหว่างเซิร์ฟเวอร์รัน (ระบบเช็ค mtime) — กติกา: slug `a-z0-9-` 2–40 ตัวไม่ซ้ำ, ต้องมี fields และ packages อย่างน้อย 1, id แพ็กเกจห้ามซ้ำทั้งร้าน, ราคา > 0 ทศนิยมไม่เกิน 2 ตำแหน่ง
 
