@@ -6,6 +6,7 @@ const repo = require('./repo');
 const orders = require('./orders');
 const catalog = require('./catalog');
 const adapters = require('./adapters');
+const topups = require('./topups');
 
 const SWEEP_MS = 2000;
 const TICK_MS = 500;
@@ -123,8 +124,9 @@ async function sweepExpired() {
   sweeping = true;
   try {
     await orders.expireDue();
+    await topups.expireDue(); // QR พร้อมเพย์เติมเงินหมดเวลา
   } catch (e) {
-    console.error('กวาดออเดอร์หมดอายุไม่สำเร็จ:', e.message);
+    console.error('กวาดออเดอร์/QR เติมเงินหมดอายุไม่สำเร็จ:', e.message);
   } finally {
     sweeping = false;
   }

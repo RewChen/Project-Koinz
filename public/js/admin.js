@@ -307,7 +307,10 @@ async function openDetail(id) {
 }
 
 // ---------- ยอดเงินลูกค้า ----------
-const SOURCE = { order: 'จ่ายออเดอร์', refund: 'คืนเงินออเดอร์', admin: 'แอดมินปรับยอด', truemoney: 'ซองอั่งเปา TrueMoney' };
+const SOURCE = {
+  order: 'จ่ายออเดอร์', refund: 'คืนเงินออเดอร์', admin: 'แอดมินปรับยอด', truemoney: 'ซองอั่งเปา TrueMoney',
+  promptpay: 'เติมผ่านพร้อมเพย์', coupon: 'คูปองเติมเงิน',
+};
 let walletUser = null; // { userId, email }
 
 async function showWallets() {
@@ -324,15 +327,35 @@ async function showWallets() {
         <div class="w-list" id="w-list"></div>
       </section>
       <section class="panel" id="w-detail" aria-labelledby="w-detail-title" hidden></section>
+    </div>
+    <div class="wallet-admin coupon-admin">
+      <section class="panel" aria-labelledby="cp-new-title">
+        <h2 id="cp-new-title">สร้างคูปองเติมเงิน</h2>
+        <form class="cp-form" id="cp-form" novalidate>
+          <label>มูลค่า (บาท)<input id="cp-amount" inputmode="decimal" required></label>
+          <label>จำนวนใบ<input id="cp-count" inputmode="numeric" value="1"></label>
+          <label>ใช้ได้กี่ครั้งต่อใบ<input id="cp-uses" inputmode="numeric" value="1"></label>
+          <label>หมดอายุ (ไม่ใส่ = ไม่หมด)<input id="cp-exp" type="date"></label>
+          <label class="wide">หมายเหตุ (เห็นเฉพาะหลังบ้าน)<input id="cp-note" maxlength="100"></label>
+          <button class="btn btn-red wide" type="submit" id="cp-go">สร้างคูปอง</button>
+        </form>
+        <div class="cp-made" id="cp-made" hidden></div>
+      </section>
+      <section class="panel" aria-labelledby="cp-list-title">
+        <h2 id="cp-list-title">คูปองทั้งหมด</h2>
+        <div class="cp-list" id="cp-list"><p class="muted">กำลังโหลด…</p></div>
+      </section>
     </div>`;
   let debounce;
   $('#wq').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(loadWallets, 300); });
+  $('#cp-form').addEventListener('submit', createCoupons);
   loadWallets();
   loadPendingTopups();
+  loadCoupons();
 }
 
 // การเติมเงินที่ระบบภายนอกตอบไม่ชัด (เช่น TrueMoney ไม่ตอบ) — ลองใหม่ หรือปฏิเสธ
-const METHOD = { truemoney: 'ซองอั่งเปา TrueMoney' };
+const METHOD = { truemoney: 'ซองอั่งเปา TrueMoney', promptpay: 'พร้อมเพย์ (QR ยอดรวมสตางค์)' };
 async function loadPendingTopups() {
   await guarded(async () => {
     const list = await api('/api/admin/topups', { headers: auth() });
@@ -342,24 +365,31 @@ async function loadPendingTopups() {
     if (!list.length) return;
     box.innerHTML = `
       <h2 id="w-pending-title">การเติมเงินที่ต้องตรวจด้วยมือ (${list.length})</h2>
-      <p class="muted w-total">ระบบตรวจเองไม่ได้ — ตรวจในแอป TrueMoney ของร้านว่าเงินเข้าหรือยัง: เข้าแล้วแต่ยอดลูกค้ายังไม่ขึ้น ให้ "ลองอีกครั้ง" ถ้ายังไม่ขึ้นให้ปฏิเสธแล้วปรับยอดด้วยมือ</p>
-      <ul class="w-entries">${list.map((t) => `
-        <li><span>${esc(t.id)} · ${esc(t.email)}<small>${esc(METHOD[t.method] || t.method)} · ${esc(thaiTime(t.createdAt))}${t.reason ? ` · ${esc(t.reason)}` : ''}</small></span>
+      <p class="muted w-total">พร้อมเพย์: ดูในแอปธนาคารของร้านว่ามีเงินเข้า<b>ตรงยอดทุกสตางค์</b>แล้วกด "ยืนยันได้รับเงิน" · TrueMoney: ตรวจในแอป TrueMoney ของร้าน เข้าแล้วแต่ยอดลูกค้ายังไม่ขึ้นให้ "ลองอีกครั้ง" ถ้ายังไม่ขึ้นให้ปฏิเสธแล้วปรับยอดด้วยมือ</p>
+      <ul class="w-entries">${list.map((t) => {
+        const pp = t.method === 'promptpay';
+        const what = [METHOD[t.method] || t.method, t.amount != null ? money2(t.amount) : '', thaiTime(t.createdAt),
+          t.status === 'expired' ? 'QR หมดเวลาแล้ว' : pp ? 'รอโอน' : '', t.reason].filter(Boolean).join(' · ');
+        return `
+        <li><span>${esc(t.id)} · ${esc(t.email)}<small>${esc(what)}</small></span>
           <span class="w-acts">
-            <button type="button" class="act primary" data-topup="retry" data-id="${esc(t.id)}">ลองอีกครั้ง</button>
+            ${pp ? `<button type="button" class="act primary" data-topup="approve" data-id="${esc(t.id)}">ยืนยันได้รับเงิน ${esc(money2(t.amount))}</button>`
+              : `<button type="button" class="act primary" data-topup="retry" data-id="${esc(t.id)}">ลองอีกครั้ง</button>`}
             <button type="button" class="act" data-topup="reject" data-id="${esc(t.id)}">ปฏิเสธ</button>
-          </span></li>`).join('')}
+          </span></li>`;
+      }).join('')}
       </ul>`;
     box.querySelectorAll('[data-topup]').forEach((b) => b.addEventListener('click', () => topupAction(b)));
   });
 }
 
 async function topupAction(btn) {
-  // ปฏิเสธต้องกดซ้ำภายใน 4 วินาที (เหมือนปุ่มอันตรายอื่น)
-  if (btn.dataset.topup === 'reject' && !btn.dataset.armed) {
+  // ปฏิเสธ / ยืนยันได้รับเงิน ต้องกดซ้ำภายใน 4 วินาที (เหมือนปุ่มอันตรายอื่น)
+  if ((btn.dataset.topup === 'reject' || btn.dataset.topup === 'approve') && !btn.dataset.armed) {
+    const label = btn.textContent;
     btn.dataset.armed = '1';
-    btn.textContent = 'กดอีกครั้งเพื่อปฏิเสธ';
-    setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'ปฏิเสธ'; }, 4000);
+    btn.textContent = btn.dataset.topup === 'reject' ? 'กดอีกครั้งเพื่อปฏิเสธ' : 'เงินเข้าจริงแล้ว? กดอีกครั้ง';
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; }, 4000);
     return;
   }
   btn.disabled = true;
@@ -369,6 +399,7 @@ async function topupAction(btn) {
       const r = await api(`/api/admin/topups/${encodeURIComponent(id)}/${btn.dataset.topup}`, { method: 'POST', headers: auth(), body: {} });
       if (btn.dataset.topup === 'reject') flash(`${id}: ปฏิเสธแล้ว`, true);
       else if (r.status === 'credited') flash(`${id}: เติมเข้ายอดเงินแล้ว ${baht(r.amount)}`, true);
+      else if (r.status === 'duplicate') flash(`${id}: รายการนี้เข้ายอดไปแล้ว`, true);
       else if (r.status === 'rejected') flash(`${id}: TrueMoney ปฏิเสธซองนี้ — ${r.message}`);
       else flash(`${id}: TrueMoney ยังไม่ตอบ ลองใหม่ภายหลัง`);
     } catch (e) {
@@ -377,6 +408,82 @@ async function topupAction(btn) {
     }
   });
   await Promise.all([loadPendingTopups(), loadWallets()]);
+}
+
+// ---------- คูปองเติมเงิน ----------
+const money2 = (n) => '฿' + Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+async function loadCoupons() {
+  await guarded(async () => {
+    const list = await api('/api/admin/coupons', { headers: auth() });
+    const box = $('#cp-list');
+    if (!box) return;
+    if (!list.length) return void (box.innerHTML = '<p class="muted">ยังไม่มีคูปอง สร้างได้จากฟอร์มด้านซ้าย</p>');
+    const now = Date.now();
+    box.innerHTML = `<ul class="w-entries">${list.map((k) => {
+      const expired = k.expiresAt && Date.parse(k.expiresAt) <= now;
+      const state = !k.active ? 'ปิดแล้ว' : expired ? 'หมดอายุ' : k.usedCount >= k.maxUses ? 'ใช้ครบแล้ว' : '';
+      const detail = [`ใช้แล้ว ${k.usedCount} / ${k.maxUses}`, k.expiresAt ? `หมดอายุ ${thaiTime(k.expiresAt)}` : 'ไม่หมดอายุ', k.note, state]
+        .filter(Boolean).join(' · ');
+      return `<li class="${state ? 'off' : ''}"><span><code class="cp-code">${esc(k.code)}</code><small>${esc(detail)}</small></span>
+        <span class="w-acts"><b>${esc(money2(k.amount))}</b>
+          <button type="button" class="act" data-cp="${esc(k.id)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'ปิดคูปอง' : 'เปิดอีกครั้ง'}</button></span></li>`;
+    }).join('')}</ul>`;
+    box.querySelectorAll('[data-cp]').forEach((b) => b.addEventListener('click', () => toggleCoupon(b)));
+  });
+}
+
+async function toggleCoupon(btn) {
+  btn.disabled = true;
+  await guarded(async () => {
+    try {
+      await api(`/api/admin/coupons/${encodeURIComponent(btn.dataset.cp)}/active`, { method: 'POST', headers: auth(), body: { active: btn.dataset.on === '1' } });
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      flash(e.message);
+    }
+  });
+  loadCoupons();
+}
+
+async function createCoupons(ev) {
+  ev.preventDefault();
+  const btn = $('#cp-go');
+  const exp = $('#cp-exp').value;
+  const body = {
+    amount: Number($('#cp-amount').value.replace(/[,\s฿]/g, '')),
+    count: Number($('#cp-count').value || 1),
+    maxUses: Number($('#cp-uses').value || 1),
+    // วันที่ที่เลือก = ใช้ได้ถึงสิ้นวันนั้นตามเวลาไทย
+    expiresAt: exp ? new Date(`${exp}T23:59:59+07:00`).toISOString() : null,
+    note: $('#cp-note').value.trim(),
+  };
+  btn.disabled = true;
+  await guarded(async () => {
+    try {
+      const list = await api('/api/admin/coupons', { method: 'POST', headers: auth(), body });
+      const codes = list.map((k) => k.code).join('\n');
+      const made = $('#cp-made');
+      made.innerHTML = `<p><b>สร้างแล้ว ${list.length} ใบ × ${esc(money2(list[0].amount))}</b> · คัดลอกรหัสไปแจกได้เลย</p>
+        <textarea class="cp-codes" readonly rows="${Math.min(list.length, 8)}" aria-label="รหัสคูปองที่สร้าง">${esc(codes)}</textarea>
+        <button type="button" class="act primary" id="cp-copy">คัดลอกรหัสทั้งหมด</button>`;
+      made.hidden = false;
+      $('#cp-copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(codes);
+          flash('คัดลอกรหัสแล้ว', true);
+        } catch {
+          $('.cp-codes').select();
+        }
+      });
+      $('#cp-form').reset();
+      loadCoupons();
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      flash(e.message);
+    }
+  });
+  btn.disabled = false;
 }
 
 async function loadWallets() {

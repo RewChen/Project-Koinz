@@ -12,6 +12,7 @@ const jobs = require('./jobs');
 const repo = require('./repo');
 const wallet = require('./wallet');
 const topups = require('./topups');
+const coupons = require('./coupons');
 const authRoutes = require('./auth/routes');
 const session = require('./auth/session');
 const { promptPayPayload } = require('./promptpay');
@@ -56,9 +57,11 @@ function createApp() {
       autoFulfill: config.autoFulfill,
       orderTtlMinutes: config.orderTtlMinutes,
       topupMethods: config.topupMethods, // ช่องทางเติมเงินที่เปิด (ไม่ส่งเบอร์ร้าน)
+      topupLimits: { min: config.walletTopupMin, max: config.walletTopupMax }, // พร้อมเพย์ บาทเต็มต่อครั้ง
       siteBanner: config.siteBanner,
       passwordResetEnabled: config.passwordResetEnabled,
       lineLoginEnabled: config.lineLoginEnabled,
+      socialLogin: config.socialLogin, // ['google', 'facebook'] ที่ร้านตั้งค่าไว้ (ไม่ส่ง id/secret)
       // ข้อมูลร้านที่หน้าเว็บเติมด้วย fillShopInfo() — มีแต่ข้อมูลเปิดเผย (มีเทสเช็คว่าไม่มีความลับหลุด)
       shop: {
         name: config.shopName,
@@ -261,13 +264,16 @@ function createApp() {
   }));
 
   // ---------- webhook ยืนยันการชำระเงิน ----------
-  app.post('/api/webhooks/payment', wrap(async (req, res) => {
-    if (!config.webhookEnabled) return fail(res, 404, 'ไม่พบ API นี้');
+  // ลายเซ็น x-payment-signature = HMAC-SHA256(body ทุกไบต์, PAYMENT_WEBHOOK_SECRET) แบบ hex → true ถ้าถูกต้อง
+  const validSignature = (req) => {
     const sig = String(req.get('x-payment-signature') || '').trim().replace(/^sha256=/i, '').toLowerCase();
     const expected = crypto.createHmac('sha256', config.paymentWebhookSecret).update(req.rawBody || Buffer.alloc(0)).digest('hex');
-    if (!/^[0-9a-f]{64}$/.test(sig) || !crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'))) {
-      return fail(res, 401, 'ลายเซ็นไม่ถูกต้อง');
-    }
+    return /^[0-9a-f]{64}$/.test(sig) && crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'));
+  };
+
+  app.post('/api/webhooks/payment', wrap(async (req, res) => {
+    if (!config.webhookEnabled) return fail(res, 404, 'ไม่พบ API นี้');
+    if (!validSignature(req)) return fail(res, 401, 'ลายเซ็นไม่ถูกต้อง');
 
     const b = req.body || {};
     const orderId = String(b.orderId ?? b.orderNumber ?? '').trim();
@@ -302,6 +308,24 @@ function createApp() {
       throw e;
     }
     res.json({ received: true });
+  }));
+
+  // เงินเข้าบัญชีพร้อมเพย์ของร้าน (แอปอ่านแจ้งเตือนธนาคาร / payment gateway) → จับคู่กับการเติมเงินด้วยยอดรวมสตางค์
+  // body {amount, ref, paidAt?} · ลายเซ็นแบบเดียวกับ /api/webhooks/payment
+  app.post('/api/webhooks/bank-transfer', wrap(async (req, res) => {
+    if (!config.webhookEnabled) return fail(res, 404, 'ไม่พบ API นี้');
+    if (!validSignature(req)) return fail(res, 401, 'ลายเซ็นไม่ถูกต้อง');
+    const b = req.body || {};
+    const paidAt = Number.isFinite(Date.parse(b.paidAt)) ? new Date(Date.parse(b.paidAt)).toISOString() : null;
+    let r;
+    try {
+      r = await topups.confirmTransfer({ amount: b.amount, ref: b.ref ?? b.paymentRef, paidAt });
+    } catch (e) {
+      if (e instanceof topups.TopupError) return fail(res, e.status, e.message);
+      throw e;
+    }
+    // ไม่ตรงรายการไหน = รับทราบแล้ว (แจ้งแอดมินแล้ว) ไม่ต้องส่งซ้ำ
+    res.status(r.status === 'credited' || r.status === 'duplicate' ? 200 : 202).json({ received: true, ...r });
   }));
 
   // ---------- สมาชิก (/api/auth/*, /api/me/*) ----------
@@ -444,6 +468,47 @@ function createApp() {
     await orders.audit({ action: 'topup_retry', actor: 'admin', note: `${req.params.id} → ${r.status}` });
     res.json(r);
   }));
+  // พร้อมเพย์: แอดมินเห็นเงินเข้าบัญชีแล้ว กดยืนยันให้เข้ายอดเอง
+  app.post('/api/admin/topups/:id/approve', requireAdmin, wrap(async (req, res) => {
+    let r;
+    try {
+      r = await topups.approve(req.params.id, 'admin');
+    } catch (e) {
+      return topupFail(res, e);
+    }
+    await orders.audit({ action: 'topup_approve', actor: 'admin', note: `${req.params.id} +${r.amount}` });
+    res.json(r);
+  }));
+
+  // คูปองเติมเงิน
+  const couponFail = (res, e) => {
+    if (e instanceof coupons.CouponError) return fail(res, e.status, e.message);
+    throw e;
+  };
+  app.get('/api/admin/coupons', requireAdmin, wrap(async (req, res) => res.json(await coupons.list())));
+  app.post('/api/admin/coupons', requireAdmin, wrap(async (req, res) => {
+    const b = req.body || {};
+    let list;
+    try {
+      list = await coupons.create({ amount: b.amount, count: b.count ?? 1, maxUses: b.maxUses ?? 1, expiresAt: b.expiresAt || null, note: b.note }, 'admin');
+    } catch (e) {
+      return couponFail(res, e);
+    }
+    await orders.audit({ action: 'coupon_create', actor: 'admin', note: `${list.length} ใบ × ฿${list[0].amount} (ใช้ได้ ${list[0].maxUses} ครั้ง/ใบ)` });
+    res.status(201).json(list);
+  }));
+  app.post('/api/admin/coupons/:id/active', requireAdmin, wrap(async (req, res) => {
+    const active = !!(req.body && req.body.active);
+    let k;
+    try {
+      k = await coupons.setActive(req.params.id, active);
+    } catch (e) {
+      return couponFail(res, e);
+    }
+    await orders.audit({ action: active ? 'coupon_enable' : 'coupon_disable', actor: 'admin', note: k.id });
+    res.json(k);
+  }));
+
   app.post('/api/admin/topups/:id/reject', requireAdmin, wrap(async (req, res) => {
     const reason = text(req.body && req.body.reason, 200);
     try {

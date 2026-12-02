@@ -4,7 +4,8 @@ const { test, expect, inPage, newMember, createOrder, sql } = require('../fixtur
 
 const uniqueUid = () => String(crypto.randomInt(1e11, 1e12));
 const openId = (page) => page.getByRole('textbox', { name: 'OpenID' });
-const mine = (page) => page.locator('#mine-list');
+// รายการออเดอร์อยู่ในหน้าบัญชี (account.html#orders) ไม่อยู่หน้าเติมเกมแล้ว
+const mine = (page) => page.locator('#orders');
 const deviceData = (page) => page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
 
 async function orderByScreen(page, uid) {
@@ -38,27 +39,28 @@ test('สมาชิกออกจากระบบแล้ว คนใช�
   await logoutByScreen(page);
 
   await openHome(page);
-  await expect(mine(page)).toContainText('ยังไม่มีออเดอร์จากเครื่องนี้');
+  await expect(page.locator('#orders, #mine-list')).toHaveCount(0); // หน้าเติมเกมไม่มีรายการออเดอร์
   await expect(openId(page)).toHaveValue('');
   await page.goto(`order.html?id=${id}`);
   await expect(page.getByRole('alert')).toContainText('ไม่พบออเดอร์');
 
   await newMember(page); // คนถัดไปล็อกอินในเครื่องเดียวกัน
-  await openHome(page);
+  await page.goto('account.html#orders');
   await expect(mine(page)).toContainText('ยังไม่มีออเดอร์ในบัญชีนี้');
+  await openHome(page);
   await expect(openId(page)).toHaveValue('');
 });
 
-test('สมาชิกเห็นออเดอร์ในบัญชีที่หน้าแรก แม้เป็นเครื่องใหม่', async ({ page, browser }) => {
+test('สมาชิกเห็นออเดอร์ในหน้าบัญชี แม้เป็นเครื่องใหม่', async ({ page, browser }) => {
   const who = await newMember(page);
   const placed = (await inPage(page, 'api/orders', { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: uniqueUid() } })).body;
 
   const other = await (await browser.newContext()).newPage();
   await other.goto('/');
   expect((await inPage(other, 'api/auth/login', who)).status).toBe(200);
-  await openHome(other);
-  const link = mine(other).locator('a', { hasText: placed.id });
-  await expect(link).toHaveAttribute('href', `order.html?id=${placed.id}`);
+  await other.goto('account.html#orders');
+  const link = mine(other).locator(`a[href="order.html?id=${placed.id}"]`).filter({ visible: true });
+  await expect(link).toHaveCount(1);
   await link.click();
   await expect(other.locator('img[alt^="QR PromptPay"]').filter({ visible: true })).toBeVisible();
   await other.context().close();
@@ -82,8 +84,9 @@ test('ข้อมูลที่ค้างจากก่อนแก้: อ
 
   await logoutByScreen(page);
   await openHome(page);
-  await expect(mine(page).locator('a', { hasText: guest.id })).toHaveCount(1);
-  await expect(mine(page)).not.toContainText(own.id);
+  // ออเดอร์ guest เก่ายังเก็บในเครื่อง (ล็อกอินแล้วเพิ่มเข้าบัญชีได้ที่หน้าบัญชี) · ของสมาชิกถูกล้าง
+  expect(await deviceData(page)).toContain(guest.id);
+  expect(await deviceData(page)).not.toContain(own.id);
   await expect(openId(page)).toHaveValue('');
   expect(await deviceData(page)).not.toContain(own.token);
 });

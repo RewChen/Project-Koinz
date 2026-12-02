@@ -331,36 +331,11 @@ $('#checkout').addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- ออเดอร์ของฉัน ----------
-// guest เห็นออเดอร์จากเครื่องนี้ · สมาชิกเห็นออเดอร์ในบัญชี
-function renderMine(list, empty) {
-  $('#mine-list').innerHTML = list.length
-    ? list.map((o) => `
-        <a href="${esc(orderPageHref(o.id, o.token))}">
-          <span>${esc(o.gameName)} · ${esc(o.packageName)}<small>${esc(o.id)}</small></span>${ICON.next}
-        </a>`).join('')
-    : `<p class="empty">${esc(empty)}</p>`;
-}
-
-async function showAccountOrders() {
-  try {
-    const list = await api('/api/me/orders');
-    myOrders.forget(list.map((o) => o.id)); // ที่เคยเก็บไว้ในเครื่อง
-    renderMine(list.slice(0, 20).map(({ id, gameName, packageName }) => ({ id, gameName, packageName })), 'ยังไม่มีออเดอร์ในบัญชีนี้');
-  } catch (e) {
-    renderMine([], e.message);
-  }
-}
-
 // ---------- เริ่ม ----------
 $('#arrow-d').outerHTML = ICON.arrow(18);
-// ออเดอร์ + ยอดเงิน + UID ที่บันทึกในบัญชี (ลิงก์สมาชิกในแถบหัวอยู่ใน common.js)
+// ยอดเงิน + UID ที่บันทึกในบัญชี · รายการออเดอร์อยู่ในหน้าบัญชี (account.html#orders)
 const memberReady = memberStatus().then(async (member) => {
-  if (!member) {
-    renderMine(myOrders.list(), 'ยังไม่มีออเดอร์จากเครื่องนี้');
-    return;
-  }
-  showAccountOrders(); // ไม่ต้องรอ: หน้าเลือกเกมขึ้นได้ก่อน
+  if (!member) return;
   loadWallet();
   const list = await api('/api/me/players').catch(() => []);
   savedPlayers = new Map(list.map((p) => [p.gameSlug, p]));

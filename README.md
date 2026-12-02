@@ -164,7 +164,10 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 - ทุกรายการมี `source` + `ref` ที่ไม่ซ้ำ (เช่น `order` + เลขออเดอร์) ส่งซ้ำกี่ครั้งก็ตัด/เติมครั้งเดียว
 - ลบบัญชีไม่ได้ขณะยังมียอดเงินเหลือ
 - ช่องทางเติมเงิน: **ซองอั่งเปา TrueMoney** (ตั้ง `TRUEMONEY_GIFT_PHONE`) — ยอดเข้าตามที่ TrueMoney บอกว่าร้านได้รับจริง · TrueMoney ตอบไม่ชัด = รายการค้าง `pending` แจ้งเตือนแอดมิน ให้ลองใหม่/ปฏิเสธในหลังบ้าน · รหัสซองเก็บเฉพาะตอนค้างแล้วลบทิ้ง
-- พร้อมเพย์ผ่าน payment gateway และบัตรเติมเงิน ยังไม่เปิด · แอดมินปรับยอดเองได้ในหลังบ้าน
+- **พร้อมเพย์อัตโนมัติ** (เปิดเมื่อตั้ง `PROMPTPAY_ID`) — ลูกค้าใส่บาทเต็ม → QR ยอดต่อท้ายสตางค์ 1–99 ที่ไม่ซ้ำกับรายการที่รอโอน (เช่น ฿100.37) → เงินเข้าบัญชีร้าน → ระบบภายนอก (แอปอ่านแจ้งเตือนธนาคาร / payment gateway) ยิง `POST /api/webhooks/bank-transfer` → จับคู่ด้วยยอดแล้วเข้ายอดทันที · ยังไม่ได้ต่อระบบแจ้งเงินเข้า = แอดมินกด "ยืนยันได้รับเงิน" ในหลังบ้าน · QR หมดเวลาตาม `ORDER_TTL_MINUTES` แต่ยังรับยอดที่มาช้าได้ 24 ชม.
+- **ออเดอร์ของฉัน** อยู่ในหน้าบัญชี (`account.html#orders`) ไม่แสดงในหน้าเติมเกม
+- **คูปองเติมเงิน** — แอดมินสร้างในหลังบ้าน (มูลค่า, จำนวนใบ, ใช้ได้กี่ครั้งต่อใบ, วันหมดอายุ) รหัสแบบ `ABCD-2345-EFGH` · ลูกค้า 1 บัญชีใช้รหัสเดิมได้ครั้งเดียว · ปิดคูปองได้
+- แอดมินปรับยอดเองได้ในหลังบ้าน
 
 ## ตัวแปร .env
 
@@ -202,12 +205,17 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `ADMIN_ALERT_WEBHOOK` | – | Webhook ของ Discord หรือ Slack สำหรับแจ้งเตือนแอดมิน (ไม่ตั้ง = พิมพ์ลง log) |
 | `TRUEMONEY_GIFT_PHONE` | – | เบอร์มือถือ 10 หลักที่ผูก TrueMoney Wallet ของร้าน — ลูกค้าเติมเงินเข้ากระเป๋าด้วยลิงก์ซองอั่งเปาได้ (เว้นว่าง = ปิด · ใช้ API ไม่ทางการ) |
 | `TRUEMONEY_GIFT_API_URL` | `https://gift.truemoney.com` | ที่อยู่ระบบซองอั่งเปา (เปลี่ยนเฉพาะตอนเทส) |
+| `WALLET_TOPUP_MIN` | `1` | เติมเงินผ่านพร้อมเพย์ขั้นต่ำต่อครั้ง (บาทเต็ม) |
+| `WALLET_TOPUP_MAX` | `50000` | เติมเงินผ่านพร้อมเพย์สูงสุดต่อครั้ง (บาทเต็ม) |
 | `FRONTEND_ORIGIN` | – | โดเมนหน้าร้านที่อยู่คนละที่กับ API (CORS) คั่นหลายอันด้วย `,` เช่น `https://rewchen.github.io` |
 | `TRUST_PROXY` | – | ตั้งเมื่ออยู่หลัง nginx/proxy เช่น `1` หรือ `loopback` (ให้ rate limit เห็น IP จริง) |
 | `RATE_LIMIT_OFF` | `0` | `1` = ปิด rate limit (ใช้ตอนเทสเท่านั้น) |
 | `SESSION_SECRET` | – (สุ่มทุกครั้งที่ start) | ใช้ทำ HMAC ของ IP ใน session สมาชิก — production ต้องตั้งเอง ยาว ≥ 32 ตัว ไม่งั้นไม่ยอมเริ่ม |
 | `TERMS_VERSION` | `2026-11` | เวอร์ชันเงื่อนไขการใช้งานที่บันทึกตอนสมาชิกสมัคร (เปลี่ยนเมื่อแก้เงื่อนไข) |
 | `LINE_LOGIN_ENABLED` | `0` | `1` = แสดงปุ่มเข้าสู่ระบบด้วย LINE (เฟสถัดไป) |
+| `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | – | เข้าสู่ระบบด้วย Google (OAuth client แบบ Web application) · redirect URI `<PUBLIC_URL>/api/auth/oauth/google/callback` · เว้นว่าง = ไม่แสดงปุ่ม |
+| `FACEBOOK_APP_ID` · `FACEBOOK_APP_SECRET` | – | เข้าสู่ระบบด้วย Facebook (Facebook Login) · redirect URI `<PUBLIC_URL>/api/auth/oauth/facebook/callback` · เว้นว่าง = ไม่แสดงปุ่ม |
+| `GOOGLE_OAUTH_BASE_URL` · `FACEBOOK_OAUTH_BASE_URL` | – | ที่อยู่ระบบ OAuth (เปลี่ยนเฉพาะตอนเทส) |
 | `MAIL_PROVIDER` | – | `resend` = ส่งอีเมลจริง · `log` = เขียนลง log (ทดสอบ) · ว่าง = ปิด "ลืมรหัสผ่าน?" (`/api/config` ส่ง `passwordResetEnabled: false`) |
 | `RESEND_API_KEY` | – | API key ของ Resend (ใช้คู่กับ `MAIL_PROVIDER=resend` และ `MAIL_FROM`) |
 | `MAIL_FROM` | – | ผู้ส่งอีเมล เช่น `Koinz <no-reply@โดเมนร้าน>` (โดเมนต้องยืนยันใน Resend แล้ว) |
@@ -256,6 +264,9 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | GET | `/api/me/players` · `/api/me/players/:gameSlug` | UID ที่บันทึกไว้ `{gameSlug, inputs, label, updatedAt}` (1 รายการต่อเกม อัปเดตทุกครั้งที่สั่งตอนล็อกอิน) |
 | DELETE | `/api/me/players/:gameSlug` | ลบ UID ที่บันทึกของเกมนั้น |
 | POST | `/api/me/topups/truemoney` | `{link}` ลิงก์ซองอั่งเปา → `200 {status: "credited", amount, balance}` · TrueMoney ไม่ตอบ → `202 {status: "pending"}` (ร้านตรวจต่อ) · ซองใช้ไม่ได้/ลิงก์ผิด → `400` · ปิดช่องทาง → `404` · 10 ครั้ง/ชม. |
+| POST | `/api/me/topups/promptpay` | `{amount}` บาทเต็ม → `201 {id, amount (รวมสตางค์ที่ต้องโอน), qr, expiresAt}` · ยอดเดิมถูกจองครบ → `409` · ปิด (ไม่ตั้ง `PROMPTPAY_ID`) → `404` |
+| GET | `/api/me/topups/:id` | สถานะรายการเติมเงินของตัวเอง `{status: pending\|expired\|credited\|rejected, amount, balance?}` |
+| POST | `/api/me/topups/coupon` | `{code}` → `{amount, balance}` · รหัสผิด `400` · ปิด/หมดอายุ/ใช้ครบ/เคยใช้แล้ว `409` |
 | GET | `/api/me/wallet` | `{balance, entries}` ยอดเงินคงเหลือ (บาท) + 50 รายการล่าสุด `{id, amount, balanceAfter, source, orderId, note, createdAt}` |
 | POST | `/api/me/delete` | `{password}` → ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, users เหลือแถวแบบไม่มีข้อมูลส่วนตัว, ออเดอร์เก่าเก็บไว้แต่ไม่ผูก · ยังมียอดเงินเหลือ → `409` |
 
@@ -276,8 +287,12 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | GET | `/api/admin/orders/:id/audit` | ประวัติทุกการเปลี่ยนสถานะ พร้อมผู้ทำ |
 | POST | `/api/admin/orders/:id/status` | `{status, note?}` → `{ok, autoFulfillQueued}` |
 | POST | `/api/admin/orders/:id/refund-wallet` | `{note?}` ออเดอร์ที่จ่ายด้วยยอดเงินและเป็น `refund_needed` → คืนเข้ายอดเงิน + `refunded` |
-| GET | `/api/admin/topups` | การเติมเงินที่ค้างตรวจ `[{id, email, method, reason, createdAt}]` |
+| GET | `/api/admin/topups` | การเติมเงินที่ค้างตรวจ (รวมพร้อมเพย์ที่ QR หมดเวลาใน 24 ชม.) `[{id, email, method, status, amount, reason, createdAt}]` |
 | POST | `/api/admin/topups/:id/retry` · `/reject` | ลองรับซองอีกครั้ง → `{status}` / ปิดรายการโดยไม่เข้ายอด `{reason?}` |
+| POST | `/api/admin/topups/:id/approve` | พร้อมเพย์: ยืนยันว่าได้รับเงินแล้ว → เข้ายอด `{amount, balance}` |
+| GET | `/api/admin/coupons` | คูปองล่าสุด 200 ใบ `[{id, code, amount, maxUses, usedCount, expiresAt, active, note}]` |
+| POST | `/api/admin/coupons` | `{amount, count?, maxUses?, expiresAt?, note?}` → `201` คูปองที่สร้าง (มีรหัสเต็ม) |
+| POST | `/api/admin/coupons/:id/active` | `{active}` เปิด/ปิดคูปอง |
 | GET | `/api/admin/wallets?q=` | `{total, wallets: [{userId, email, balance, updatedAt}]}` · `q` = ค้นจากอีเมล (รวมบัญชีที่ยังไม่มียอด) |
 | GET | `/api/admin/wallets/:userId` | `{userId, email, balance, entries}` |
 | POST | `/api/admin/wallets/:userId/adjust` | `{amount, reason}` ปรับยอดเอง (บวก = เพิ่ม ลบ = หัก, ต้องมีเหตุผล, บันทึก audit) · หักเกินยอด → `409` |
@@ -312,6 +327,14 @@ curl -X POST http://localhost:3000/api/webhooks/payment \
   -H "x-payment-signature: $SIG" \
   -d "$BODY"
 ```
+
+### เงินเข้าบัญชีพร้อมเพย์ (เติมเงินเข้ากระเป๋า)
+
+ระบบแจ้งเงินเข้า (แอปอ่านแจ้งเตือนธนาคารบนมือถือร้าน หรือ payment gateway) ส่ง `POST /api/webhooks/bank-transfer` ลายเซ็นแบบเดียวกับด้านบน
+
+- Body: `{"amount": 100.37, "ref": "เลขอ้างอิงธุรกรรม", "paidAt": "2026-12-02T10:00:00Z"}` (`paidAt` ไม่ใส่ก็ได้)
+- ยอดตรงรายการพร้อมเพย์ที่รอโอน (หรือหมดเวลาไม่เกิน 24 ชม.) รายการเดียว → `200 {status: "credited"}` เข้ายอดลูกค้าทันที
+- `ref` เคยรับแล้ว → `200 {status: "duplicate"}` · ไม่ตรงรายการไหน / ตรงหลายรายการ → `202` + แจ้งเตือนแอดมิน (ไม่เข้ายอดใคร)
 
 ## เติมเกมอัตโนมัติ (supplier)
 

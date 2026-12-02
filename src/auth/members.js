@@ -129,6 +129,60 @@ async function signup({ email: rawEmail, password: pw, acceptTerms, marketing } 
   return user;
 }
 
+// ---------- Google / Facebook ----------
+// สมาชิกที่สมัครผ่านบัญชีภายนอกไม่มีรหัสผ่าน (ตั้งได้ภายหลังผ่าน "ลืมรหัสผ่าน")
+const NO_PASSWORD = '!oauth';
+const hasPassword = (u) => !!u && typeof u.passwordHash === 'string' && u.passwordHash.startsWith('scrypt$');
+
+// profile = { provider, subject, email, emailVerified } จากผู้ให้บริการ (ตรวจ state/โค้ดแล้ว) → { user, created }
+// เคยผูกแล้ว → บัญชีนั้น · อีเมลตรงกับบัญชีเดิมและผู้ให้บริการยืนยันอีเมลแล้ว → ผูกเข้าบัญชีเดิม · ไม่มี → สร้างบัญชีใหม่
+async function socialLogin({ provider, subject, email: rawEmail, emailVerified }) {
+  const at = iso(Date.now());
+  const known = await repo.findIdentity(provider, subject);
+  if (known) {
+    const user = await repo.getUser(known.userId);
+    await repo.touchIdentity(provider, subject, at);
+    await audit('member_login_social', user, provider);
+    return { user, created: false };
+  }
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw new AuthError(400, 'no_email');
+  if (!emailVerified) throw new AuthError(400, 'unverified');
+
+  let user = await repo.findUserByEmail(email);
+  let created = false;
+  if (!user) {
+    const r = await repo.createUser({
+      id: crypto.randomUUID(),
+      email,
+      passwordHash: NO_PASSWORD,
+      // ปุ่มเข้าสู่ระบบด้วยบัญชีภายนอกมีข้อความ "ถือว่ายอมรับเงื่อนไขและนโยบาย" (ดีไซน์ที่อนุมัติ)
+      termsVersion: config.termsVersion,
+      termsAcceptedAt: at,
+      marketingOptIn: false,
+      failedLogins: 0,
+      failedWindowStartedAt: null,
+      lockedUntil: null,
+      createdAt: at,
+      updatedAt: at,
+      deletedAt: null,
+    });
+    user = r.user;
+    created = r.created;
+    if (created) await audit('member_signup_social', user, `${provider} ${maskEmail(email)}`);
+  }
+  const linked = await repo.linkIdentity({ provider, subject, userId: user.id, email, at });
+  if (!linked) {
+    // อีกคำขอผูกบัญชีภายนอกนี้ไปพร้อมกัน → ใช้บัญชีที่ผูกไว้
+    const again = await repo.findIdentity(provider, subject);
+    if (again) user = await repo.getUser(again.userId);
+  } else if (!created) {
+    await audit('member_link_social', user, provider);
+  }
+  await audit('member_login_social', user, provider);
+  return { user, created };
+}
+
 // ---------- ล็อกอิน ----------
 async function login({ email: rawEmail, password: pw } = {}) {
   const email = normalizeEmail(rawEmail);
@@ -302,7 +356,10 @@ async function logoutAll(user) {
 
 // ลบบัญชี (PDPA) — ต้องยืนยันด้วยรหัสผ่าน
 async function deleteAccount(user, pw) {
-  await confirmPassword(user, pw, MSG.wrongPassword);
+  const fresh = await repo.getUser(user.id);
+  if (hasPassword(fresh)) await confirmPassword(user, pw, MSG.wrongPassword);
+  // สมัครผ่าน Google/Facebook (ไม่มีรหัสผ่าน) → ยืนยันด้วยการพิมพ์อีเมลของบัญชี
+  else if (normalizeEmail(pw) !== fresh.email) throw new AuthError(400, 'พิมพ์อีเมลของบัญชีให้ตรงเพื่อยืนยันการลบ');
   await repo.deleteUserAccount(user.id, iso(Date.now()));
   await audit('member_deleted', user);
 }
@@ -350,7 +407,7 @@ const savePlayer = (userId, gameSlug, inputs, label) =>
 const playerView = (p) => ({ gameSlug: p.gameSlug, inputs: p.inputs, label: p.label, updatedAt: p.updatedAt });
 
 // ข้อมูลที่ส่งให้หน้าเว็บ
-const publicUser = (u) => ({ email: u.email, createdAt: u.createdAt });
+const publicUser = (u) => ({ email: u.email, createdAt: u.createdAt, hasPassword: hasPassword(u) });
 
 module.exports = {
   LOCK,
@@ -376,5 +433,7 @@ module.exports = {
   listPlayers: async (user) => (await repo.listSavedPlayers(user.id)).map(playerView),
   deletePlayer: (user, gameSlug) => repo.deleteSavedPlayer(user.id, gameSlug),
   publicUser,
+  socialLogin,
+  hasPassword,
   cleanup: () => repo.deleteStalePasswordResets(iso(Date.now())),
 };

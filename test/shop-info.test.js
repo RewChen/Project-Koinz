@@ -111,7 +111,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       const r = await s.req('GET', '/api/config');
       assert.deepEqual(Object.keys(r.body).sort(), [
         'autoFulfill', 'lineLoginEnabled', 'lookupEnabled', 'orderTtlMinutes', 'passwordResetEnabled',
-        'promptPayName', 'shop', 'shopLineUrl', 'shopName', 'siteBanner', 'topupMethods',
+        'promptPayName', 'shop', 'shopLineUrl', 'shopName', 'siteBanner', 'socialLogin', 'topupLimits', 'topupMethods',
       ]);
       assert.deepEqual(Object.keys(r.body.shop).sort(), [
         'dbdId', 'facebookName', 'facebookUrl', 'fulfillTargetMinutes', 'hours', 'legalName', 'lineId', 'lineUrl',

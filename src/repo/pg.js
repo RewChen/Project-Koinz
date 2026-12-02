@@ -94,10 +94,31 @@ function rowToTopup(t) {
     createdAt: iso(t.created_at),
     updatedAt: iso(t.updated_at),
   };
+  if (t.expires_at) o.expiresAt = iso(t.expires_at);
+  if (t.pay_ref) o.payRef = t.pay_ref;
+  if (t.paid_at) o.paidAt = iso(t.paid_at);
   if (t.email !== undefined) o.email = t.email;
   return o;
 }
-const TOPUP_COLUMNS = { status: 'status', amountSatang: 'amount_satang', reason: 'reason', secret: 'secret', updatedAt: 'updated_at' };
+const TOPUP_COLUMNS = {
+  status: 'status', amountSatang: 'amount_satang', reason: 'reason', secret: 'secret', updatedAt: 'updated_at',
+  payRef: 'pay_ref', paidAt: 'paid_at',
+};
+
+function rowToCoupon(k) {
+  return {
+    id: k.id,
+    code: k.code,
+    amountSatang: Number(k.amount_satang),
+    maxUses: k.max_uses,
+    usedCount: k.used_count,
+    expiresAt: k.expires_at ? iso(k.expires_at) : null,
+    active: k.active,
+    note: k.note,
+    createdBy: k.created_by,
+    createdAt: iso(k.created_at),
+  };
+}
 
 // ยอดไม่พอ — wallet.js แปลงเป็นข้อความภาษาไทย
 function insufficientFunds() {
@@ -489,6 +510,33 @@ function createPgRepo(connectionString) {
       );
       return r.rows.length ? { user: rowToUser(r.rows[0]), created: true } : { user: null, created: false };
     },
+    // ---------- บัญชี Google / Facebook ที่ผูกไว้ ----------
+    // → { userId } ของสมาชิกที่ยังไม่ถูกลบ หรือ null
+    async findIdentity(provider, subject) {
+      const r = await pool.query(
+        `SELECT i.user_id FROM user_identities i JOIN users u ON u.id = i.user_id
+         WHERE i.provider = $1 AND i.subject = $2 AND u.deleted_at IS NULL`,
+        [provider, subject]
+      );
+      return r.rows[0] ? { userId: r.rows[0].user_id } : null;
+    },
+    // ผูกบัญชีภายนอก → true ถ้าผูกใหม่ · false ถ้ามีแถวนี้อยู่แล้ว (สองคำขอพร้อมกัน)
+    async linkIdentity({ provider, subject, userId, email, at }) {
+      const r = await pool.query(
+        `INSERT INTO user_identities (provider, subject, user_id, email, created_at, last_login_at)
+         VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT (provider, subject) DO NOTHING`,
+        [provider, subject, userId, email || '', at]
+      );
+      return r.rowCount === 1;
+    },
+    async touchIdentity(provider, subject, at) {
+      await pool.query('UPDATE user_identities SET last_login_at = $3 WHERE provider = $1 AND subject = $2', [provider, subject, at]);
+    },
+    async listIdentities(userId) {
+      const r = await pool.query('SELECT provider FROM user_identities WHERE user_id = $1 ORDER BY created_at', [userId]);
+      return r.rows.map((x) => x.provider);
+    },
+
     async findUserByEmail(email) {
       const r = await pool.query('SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL', [email]);
       return r.rows[0] ? rowToUser(r.rows[0]) : null;
@@ -600,6 +648,7 @@ function createPgRepo(connectionString) {
         await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
         await c.query('DELETE FROM saved_players WHERE user_id = $1', [id]);
         await c.query('DELETE FROM password_resets WHERE user_id = $1', [id]);
+        await c.query('DELETE FROM user_identities WHERE user_id = $1', [id]);
         await c.query('UPDATE orders SET user_id = NULL WHERE user_id = $1', [id]);
         await c.query(
           `UPDATE users SET email = $2, password_hash = '!', marketing_opt_in = false, failed_logins = 0,
@@ -673,9 +722,10 @@ function createPgRepo(connectionString) {
     // ---------- คำขอเติมเงิน ----------
     async insertTopup(t) {
       await pool.query(
-        `INSERT INTO topups (id, user_id, method, status, ref, amount_satang, reason, secret, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [t.id, t.userId, t.method, t.status, t.ref, t.amountSatang ?? null, t.reason || '', t.secret ?? null, t.createdAt, t.updatedAt]
+        `INSERT INTO topups (id, user_id, method, status, ref, amount_satang, reason, secret, expires_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [t.id, t.userId, t.method, t.status, t.ref, t.amountSatang ?? null, t.reason || '', t.secret ?? null, t.expiresAt ?? null,
+          t.createdAt, t.updatedAt]
       );
       return t;
     },
@@ -700,6 +750,83 @@ function createPgRepo(connectionString) {
         [status, limit]
       );
       return r.rows.map(rowToTopup);
+    },
+    async listUserTopups(userId, limit = 50) {
+      const r = await pool.query('SELECT * FROM topups WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2', [userId, limit]);
+      return r.rows.map(rowToTopup);
+    },
+    // พร้อมเพย์: ยอด (สตางค์) ที่ถูกจองอยู่ = รอโอน หรือหมดเวลาแต่ยังรับยอดที่มาช้าได้ (สร้างหลัง sinceIso)
+    async reservedPromptPayAmounts(sinceIso) {
+      const r = await pool.query(
+        `SELECT amount_satang FROM topups
+         WHERE method = 'promptpay' AND status IN ('pending', 'expired') AND created_at >= $1`,
+        [sinceIso]
+      );
+      return r.rows.map((x) => Number(x.amount_satang));
+    },
+    async findPromptPayByAmount(amountSatang, sinceIso) {
+      const r = await pool.query(
+        `SELECT * FROM topups
+         WHERE method = 'promptpay' AND status IN ('pending', 'expired') AND amount_satang = $1 AND created_at >= $2
+         ORDER BY created_at DESC`,
+        [amountSatang, sinceIso]
+      );
+      return r.rows.map(rowToTopup);
+    },
+    async findTopupByPayRef(ref) {
+      const r = await pool.query('SELECT * FROM topups WHERE pay_ref = $1', [ref]);
+      return r.rows[0] ? rowToTopup(r.rows[0]) : null;
+    },
+    // QR พร้อมเพย์หมดเวลา → expired (ยังรับยอดที่มาช้าได้) · คืน id ที่เปลี่ยน
+    async expireTopups(nowIso) {
+      const r = await pool.query(
+        `UPDATE topups SET status = 'expired', updated_at = $1
+         WHERE method = 'promptpay' AND status = 'pending' AND expires_at <= $1 RETURNING id`,
+        [nowIso]
+      );
+      return r.rows.map((x) => x.id);
+    },
+
+    // ---------- คูปองเติมเงิน ----------
+    async insertCoupons(list) {
+      await tx(async (c) => {
+        for (const k of list) {
+          await c.query(
+            `INSERT INTO coupons (id, code, amount_satang, max_uses, expires_at, active, note, created_by, created_at)
+             VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8)`,
+            [k.id, k.code, k.amountSatang, k.maxUses, k.expiresAt ?? null, k.note || '', k.createdBy, k.createdAt]
+          );
+        }
+      });
+      return list;
+    },
+    async listCoupons(limit = 200) {
+      const r = await pool.query('SELECT * FROM coupons ORDER BY created_at DESC, id LIMIT $1', [limit]);
+      return r.rows.map(rowToCoupon);
+    },
+    async setCouponActive(id, active) {
+      const r = await pool.query('UPDATE coupons SET active = $2 WHERE id = $1 RETURNING *', [id, active]);
+      return r.rows[0] ? rowToCoupon(r.rows[0]) : null;
+    },
+    // ใช้คูปอง (transaction เดียว ล็อกแถวคูปอง) → { coupon, entry, balance } หรือ { error: not_found|inactive|expired|mine|used_up }
+    async redeemCoupon({ code, userId, at }) {
+      return tx(async (c) => {
+        const row = (await c.query('SELECT * FROM coupons WHERE code = $1 FOR UPDATE', [code])).rows[0];
+        if (!row) return { error: 'not_found' };
+        const k = rowToCoupon(row);
+        if (!k.active) return { error: 'inactive' };
+        if (k.expiresAt && Date.parse(k.expiresAt) <= Date.parse(at)) return { error: 'expired' };
+        const mine = await c.query('SELECT 1 FROM coupon_redemptions WHERE coupon_id = $1 AND user_id = $2', [k.id, userId]);
+        if (mine.rowCount) return { error: 'mine' };
+        if (k.usedCount >= k.maxUses) return { error: 'used_up' };
+        await c.query('INSERT INTO coupon_redemptions (coupon_id, user_id, created_at) VALUES ($1, $2, $3)', [k.id, userId, at]);
+        await c.query('UPDATE coupons SET used_count = used_count + 1 WHERE id = $1', [k.id]);
+        const w = await applyWalletEntryIn(c, {
+          userId, amountSatang: k.amountSatang, source: 'coupon', ref: `${k.id}:${userId}`,
+          note: 'คูปองเติมเงิน', actor: 'customer', createdAt: at,
+        });
+        return { coupon: { ...k, usedCount: k.usedCount + 1 }, entry: w.entry, balance: w.balance };
+      });
     },
   };
 }

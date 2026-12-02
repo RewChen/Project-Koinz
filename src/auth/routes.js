@@ -3,9 +3,11 @@ const security = require('../security');
 const catalog = require('../catalog');
 const session = require('./session');
 const members = require('./members');
+const oauth = require('./oauth');
 const password = require('./password');
 const wallet = require('../wallet');
 const topups = require('../topups');
+const coupons = require('../coupons');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const HOUR = 60 * 60 * 1000;
@@ -72,6 +74,10 @@ function mount(app) {
   app.get('/api/auth/session', (req, res) => {
     res.json({ member: req.member ? { email: req.member.user.email } : null });
   });
+
+  // เข้าสู่ระบบด้วย Google / Facebook (จำกัดครั้งต่อ IP เหมือนล็อกอินด้วยรหัส)
+  app.use('/api/auth/oauth', security.limits.memberLogin);
+  oauth.routes(app, { wrap });
 
   app.post('/api/auth/logout', wrap(async (req, res) => {
     await session.end(req, res);
@@ -158,6 +164,39 @@ function mount(app) {
     }
     if (r.status === 'rejected') return res.status(400).json({ error: r.message, id: r.id });
     res.status(r.status === 'pending' ? 202 : 200).json(r);
+  }));
+
+  // ข้อผิดพลาดของช่องทางเติมเงิน → สถานะ + ข้อความภาษาไทย
+  const topupFail = (res, e) => {
+    if (e instanceof topups.TopupError || e instanceof coupons.CouponError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  };
+
+  // พร้อมเพย์: ระบุบาทเต็ม → 201 {id, amount (รวมสตางค์ที่ต้องโอน), qr, expiresAt}
+  app.post('/api/me/topups/promptpay', requireMember, security.limits.topup, wrap(async (req, res) => {
+    try {
+      res.status(201).json(await topups.createPromptPay(req.member.user.id, (req.body || {}).amount));
+    } catch (e) {
+      topupFail(res, e);
+    }
+  }));
+
+  // สถานะรายการเติมเงินของตัวเอง (หน้า QR ถามซ้ำจนเข้ายอด)
+  app.get('/api/me/topups/:id', requireMember, wrap(async (req, res) => {
+    try {
+      res.json(await topups.getForUser(req.member.user.id, String(req.params.id)));
+    } catch (e) {
+      topupFail(res, e);
+    }
+  }));
+
+  // คูปองเติมเงิน → 200 {amount, balance}
+  app.post('/api/me/topups/coupon', requireMember, security.limits.topup, wrap(async (req, res) => {
+    try {
+      res.json(await coupons.redeem(req.member.user.id, (req.body || {}).code));
+    } catch (e) {
+      topupFail(res, e);
+    }
   }));
 
   app.get('/api/me/orders', requireMember, wrap(async (req, res) => {

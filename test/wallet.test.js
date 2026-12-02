@@ -276,7 +276,7 @@ describe('เติมเงิน — ซองอั่งเปา TrueMoney'
 
   test('/api/config บอกว่าเปิดช่องทางนี้ แต่ไม่มีเบอร์ร้าน', async () => {
     const r = await s.req('GET', '/api/config');
-    assert.deepEqual(r.body.topupMethods, ['truemoney']);
+    assert.deepEqual(r.body.topupMethods, ['truemoney', 'coupon']);
     assert.ok(!r.text.includes(SHOP_PHONE));
   });
 
@@ -370,12 +370,221 @@ describe('เติมเงิน — ตั้งค่า TrueMoney', () => {
   test('ไม่ตั้งเบอร์ = ปิดช่องทาง (404) · เบอร์ผิดรูปแบบ = ไม่ยอม start', async () => {
     const s = await startServer();
     try {
-      assert.deepEqual((await s.req('GET', '/api/config')).body.topupMethods, []);
+      assert.deepEqual((await s.req('GET', '/api/config')).body.topupMethods, ['coupon']);
       const a = await member(s);
       assert.equal((await a.post('/api/me/topups/truemoney', { link: 'AAAAAAAAAAAA' })).status, 404);
     } finally {
       await s.stop();
     }
     await assert.rejects(startServer({ TRUEMONEY_GIFT_PHONE: '12345' }), /TRUEMONEY_GIFT_PHONE/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// พร้อมเพย์อัตโนมัติ: QR ยอดรวมสตางค์ → webhook bank-transfer จับคู่ยอด / แอดมินยืนยันเอง
+const nodeCrypto = require('node:crypto');
+const WH_SECRET = 'whsec_wallet_test';
+
+async function bankTransfer(s, payload, secret = WH_SECRET) {
+  const raw = JSON.stringify(payload);
+  const sig = nodeCrypto.createHmac('sha256', secret).update(raw).digest('hex');
+  return s.req('POST', '/api/webhooks/bank-transfer', raw, { 'x-payment-signature': sig });
+}
+
+async function fakeAlerts() {
+  const alerts = [];
+  const srv = await fakeServer((app) => app.post('/alert', (req, res) => { alerts.push(req.body); res.status(204).end(); }));
+  return { alerts, url: srv.url + '/alert', close: srv.close };
+}
+
+describe('เติมเงิน — พร้อมเพย์อัตโนมัติ', () => {
+  let s, admin, alert;
+  before(async () => {
+    alert = await fakeAlerts();
+    s = await startServer({
+      PROMPTPAY_ID: '0812345678', PAYMENT_WEBHOOK_SECRET: WH_SECRET, ORDER_TTL_MINUTES: '0.03',
+      WALLET_TOPUP_MIN: '10', WALLET_TOPUP_MAX: '5000', ADMIN_ALERT_WEBHOOK: alert.url,
+    });
+    admin = await adminHeaders(s);
+  });
+  after(async () => {
+    await s.stop();
+    await alert.close();
+  });
+
+  test('/api/config เปิดพร้อมเพย์เมื่อตั้ง PROMPTPAY_ID', async () => {
+    assert.deepEqual((await s.req('GET', '/api/config')).body.topupMethods, ['promptpay', 'coupon']);
+  });
+
+  test('สร้าง QR: ยอดมีสตางค์ 1–99 ไม่ซ้ำกันระหว่างรายการที่รอโอน · จำนวนต้องเป็นบาทเต็มในช่วงที่ร้านตั้ง', async () => {
+    const a = await member(s);
+    for (const bad of [9, 5001, 10.5, 'abc', undefined]) {
+      const r = await a.post('/api/me/topups/promptpay', { amount: bad });
+      assert.equal(r.status, 400, String(bad));
+      assert.match(r.body.error, /บาทเต็ม/);
+    }
+    const made = [];
+    for (let i = 0; i < 5; i++) made.push((await a.post('/api/me/topups/promptpay', { amount: 100 })).body);
+    for (const t of made) {
+      assert.ok(t.amount > 100 && t.amount < 101, String(t.amount));
+      assert.match(t.qr, /^data:image\/png;base64,/);
+      assert.equal(t.status, 'pending');
+      assert.ok(Date.parse(t.expiresAt) > Date.now());
+    }
+    assert.equal(new Set(made.map((t) => t.amount)).size, 5, 'สตางค์ห้ามซ้ำกัน');
+    assert.equal((await browser(s).post('/api/me/topups/promptpay', { amount: 100 })).status, 401);
+  });
+
+  test('ยอดเดียวกันจองครบ 99 ช่อง → 409 ให้ลองจำนวนอื่น', async () => {
+    const a = await member(s);
+    const results = [];
+    for (let i = 0; i < 99; i++) results.push((await a.post('/api/me/topups/promptpay', { amount: 4321 })).status);
+    assert.ok(results.every((x) => x === 201), results.join(','));
+    const full = await a.post('/api/me/topups/promptpay', { amount: 4321 });
+    assert.equal(full.status, 409);
+    assert.match(full.body.error, /จำนวนอื่น/);
+  });
+
+  test('เงินเข้าตรงยอด → เข้ายอดทันที · ref ซ้ำ → duplicate · ลายเซ็นผิด → 401 · ลูกค้าเห็นสถานะ credited', async () => {
+    const a = await member(s);
+    const t = (await a.post('/api/me/topups/promptpay', { amount: 250 })).body;
+    assert.equal((await bankTransfer(s, { amount: t.amount, ref: 'BANK-A1' }, 'wrong')).status, 401);
+    assert.equal((await a.get(`/api/me/topups/${t.id}`)).body.status, 'pending');
+
+    const r = await bankTransfer(s, { amount: t.amount, ref: 'BANK-A1', paidAt: new Date().toISOString() });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.body.status, r.body.topupId], ['credited', t.id]);
+    assert.equal(await balanceOf(a), t.amount);
+
+    const again = await bankTransfer(s, { amount: t.amount, ref: 'BANK-A1' });
+    assert.equal(again.body.status, 'duplicate');
+    assert.equal(await balanceOf(a), t.amount);
+
+    const seen = (await a.get(`/api/me/topups/${t.id}`)).body;
+    assert.deepEqual([seen.status, seen.balance], ['credited', t.amount]);
+    const entry = (await a.get('/api/me/wallet')).body.entries[0];
+    assert.deepEqual([entry.amount, entry.source], [t.amount, 'promptpay']);
+
+    const other = await member(s);
+    assert.equal((await other.get(`/api/me/topups/${t.id}`)).status, 404, 'ดูรายการของคนอื่นไม่ได้');
+  });
+
+  test('ยอดไม่ตรงรายการไหน → 202 unmatched + แจ้งเตือนแอดมิน ไม่เข้ายอดใคร', async () => {
+    const before = alert.alerts.length;
+    const r = await bankTransfer(s, { amount: 777.77, ref: 'BANK-NOPE' });
+    assert.equal(r.status, 202);
+    assert.equal(r.body.status, 'unmatched');
+    await waitFor(() => alert.alerts.length > before);
+    assert.match(JSON.stringify(alert.alerts.at(-1)), /777\.77/);
+    assert.equal((await bankTransfer(s, { amount: 0, ref: 'X' })).status, 400);
+  });
+
+  test('QR หมดเวลาแล้วเงินมาช้า → ยังเข้ายอด · แอดมินยืนยันเองได้ · ยืนยันซ้ำไม่ได้', async () => {
+    const a = await member(s);
+    const late = (await a.post('/api/me/topups/promptpay', { amount: 60 })).body;
+    await waitFor(async () => (await a.get(`/api/me/topups/${late.id}`)).body.status === 'expired', 6000);
+    assert.equal((await bankTransfer(s, { amount: late.amount, ref: 'BANK-LATE' })).body.status, 'credited');
+
+    const manual = (await a.post('/api/me/topups/promptpay', { amount: 70 })).body;
+    const listed = (await s.req('GET', '/api/admin/topups', undefined, admin)).body.find((x) => x.id === manual.id);
+    assert.deepEqual([listed.method, listed.amount], ['promptpay', manual.amount]);
+    const ok = await s.req('POST', `/api/admin/topups/${manual.id}/approve`, {}, admin);
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(await balanceOf(a), Math.round((late.amount + manual.amount) * 100) / 100);
+    assert.equal((await s.req('POST', `/api/admin/topups/${manual.id}/approve`, {}, admin)).status, 409);
+    assert.ok((await s.readData('audit')).some((x) => x.action === 'topup_approve'));
+    // รายการที่เข้ายอดแล้ว เงินที่ยอดเดียวกันเข้ามาอีก → ไม่จับคู่ซ้ำ
+    assert.equal((await bankTransfer(s, { amount: manual.amount, ref: 'BANK-AGAIN' })).body.status, 'unmatched');
+  });
+});
+
+describe('เติมเงิน — พร้อมเพย์ปิด / webhook ปิด', () => {
+  test('ไม่ตั้ง PROMPTPAY_ID → 404 · ไม่ตั้ง secret → webhook 404', async () => {
+    const s = await startServer();
+    try {
+      const a = await member(s);
+      assert.equal((await a.post('/api/me/topups/promptpay', { amount: 100 })).status, 404);
+      assert.equal((await bankTransfer(s, { amount: 1, ref: 'x' })).status, 404);
+    } finally {
+      await s.stop();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('เติมเงิน — คูปอง', () => {
+  let s, admin;
+  const create = (body) => s.req('POST', '/api/admin/coupons', body, admin);
+  before(async () => {
+    s = await startServer();
+    admin = await adminHeaders(s);
+  });
+  after(() => s.stop());
+
+  test('แอดมินสร้างคูปอง: ตรวจค่า · รหัส XXXX-XXXX-XXXX ไม่ซ้ำ · บันทึก audit · ต้องล็อกอิน', async () => {
+    assert.equal((await s.req('POST', '/api/admin/coupons', { amount: 50 })).status, 401);
+    for (const bad of [{ amount: 0 }, { amount: 10.555 }, { amount: 50, count: 0 }, { amount: 50, count: 201 },
+      { amount: 50, maxUses: 0 }, { amount: 50, expiresAt: '2000-01-01' }, { amount: 50, expiresAt: 'xx' }]) {
+      assert.equal((await create(bad)).status, 400, JSON.stringify(bad));
+    }
+    const r = await create({ amount: 50, count: 20, note: 'แจกไลฟ์' });
+    assert.equal(r.status, 201, r.text);
+    assert.equal(r.body.length, 20);
+    assert.ok(r.body.every((k) => /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(k.code)));
+    assert.equal(new Set(r.body.map((k) => k.code)).size, 20);
+    assert.ok(r.body.every((k) => k.amount === 50 && k.maxUses === 1 && k.usedCount === 0 && k.active));
+    const list = (await s.req('GET', '/api/admin/coupons', undefined, admin)).body;
+    assert.ok(list.length >= 20);
+    assert.ok((await s.readData('audit')).some((x) => x.action === 'coupon_create'));
+  });
+
+  test('ใช้คูปอง: เข้ายอด · คนเดิมใช้ซ้ำไม่ได้ · ใช้ครบแล้วใช้ไม่ได้ · พิมพ์ตัวเล็ก/ไม่มีขีดก็ได้', async () => {
+    const [k] = (await create({ amount: 35.5, maxUses: 2 })).body;
+    const a = await member(s);
+    const b = await member(s);
+    const c = await member(s);
+    const ra = await a.post('/api/me/topups/coupon', { code: k.code.toLowerCase().replace(/-/g, ' ') });
+    assert.equal(ra.status, 200, ra.text);
+    assert.deepEqual(ra.body, { amount: 35.5, balance: 35.5 });
+    const again = await a.post('/api/me/topups/coupon', { code: k.code });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, 'คุณใช้คูปองนี้ไปแล้ว');
+    assert.equal((await b.post('/api/me/topups/coupon', { code: k.code })).status, 200);
+    const full = await c.post('/api/me/topups/coupon', { code: k.code });
+    assert.equal(full.status, 409);
+    assert.equal(full.body.error, 'คูปองนี้ถูกใช้ครบจำนวนแล้ว');
+    assert.equal(await balanceOf(c), 0);
+    const entry = (await a.get('/api/me/wallet')).body.entries[0];
+    assert.deepEqual([entry.amount, entry.source], [35.5, 'coupon']);
+    const listed = (await s.req('GET', '/api/admin/coupons', undefined, admin)).body.find((x) => x.id === k.id);
+    assert.equal(listed.usedCount, 2);
+  });
+
+  test('รหัสผิด / ปิดแล้ว / หมดอายุ → ข้อความภาษาไทย ยอดไม่เปลี่ยน · guest → 401', async () => {
+    const a = await member(s);
+    const bad = await a.post('/api/me/topups/coupon', { code: 'AAAA-BBBB-CCCC' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.body.error, /ไม่พบรหัสคูปอง/);
+    assert.equal((await a.post('/api/me/topups/coupon', { code: 'สั้น' })).status, 400);
+
+    const [off] = (await create({ amount: 20 })).body;
+    const dis = await s.req('POST', `/api/admin/coupons/${off.id}/active`, { active: false }, admin);
+    assert.equal(dis.body.active, false);
+    assert.equal((await a.post('/api/me/topups/coupon', { code: off.code })).body.error, 'คูปองนี้ถูกปิดใช้งานแล้ว');
+
+    const [soon] = (await create({ amount: 20, expiresAt: new Date(Date.now() + 1500).toISOString() })).body;
+    await new Promise((r) => setTimeout(r, 1700));
+    assert.equal((await a.post('/api/me/topups/coupon', { code: soon.code })).body.error, 'คูปองนี้หมดอายุแล้ว');
+    assert.equal(await balanceOf(a), 0);
+    assert.equal((await browser(s).post('/api/me/topups/coupon', { code: off.code })).status, 401);
+  });
+
+  test('สองคนใช้คูปองใบสุดท้ายพร้อมกัน → สำเร็จคนเดียว', async () => {
+    const [k] = (await create({ amount: 99 })).body;
+    const people = await Promise.all([member(s), member(s), member(s)]);
+    const results = await Promise.all(people.map((p) => p.post('/api/me/topups/coupon', { code: k.code })));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
+    const balances = await Promise.all(people.map(balanceOf));
+    assert.equal(balances.reduce((x, y) => x + y, 0), 99);
   });
 });
