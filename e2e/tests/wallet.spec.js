@@ -53,7 +53,7 @@ test('เมนูบัญชี (คอม: วงกลมบัญชี · 
   const menu = page.locator(isMobile ? '#hd-drawer' : '#hd-menu');
   await expect(menu).toBeVisible();
   await expect(menu.locator('.hd-balnum')).toHaveText('฿0');
-  await expect(menu.getByRole('link', { name: 'เติมเงิน' })).toHaveAttribute('href', 'wallet.html');
+  await expect(menu.getByRole('link', { name: 'เติมเงิน', exact: true })).toHaveAttribute('href', 'wallet.html');
   if (!isMobile) await expect(menu.getByRole('link', { name: 'ประวัติเติมเงิน' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

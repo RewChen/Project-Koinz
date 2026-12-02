@@ -26,7 +26,7 @@ src/security.js      rate limit (hit() ต่อ key), security headers + CSP/HS
 src/auth/            สมาชิก: oauth.js (เข้าสู่ระบบด้วย Google/Facebook: state+PKCE ใน cookie koinz_oauth, ผูกบัญชีใน user_identities), password.js (scrypt + นโยบาย + data/common-passwords.txt), session.js (cookie koinz_sid, เก็บ sha256), members.js (สมัคร/ล็อกอิน/ล็อกบัญชี), routes.js (/api/auth/*, /api/me/*)
 src/app.js           createApp(): ทุก route
 public/js/config.js  window.KOINZ_API (ค่าว่าง = โดเมนเดียวกัน) · common.js มี api(), apiUrl(), esc(), STATUS, ICON, remember, playerText(), fillShopInfo(), siteHeader (วาด <header class="site-top"> ของ index/wallet/account/about: คอม = ลิงก์ + ธีม + แชท + เมนูบัญชี · มือถือ = ยอดเงิน + ☰)
-public/js/theme.js   ธีมสว่าง/มืด โหลดใน <head> ทุกหน้า (data-theme บน <html>, จำใน localStorage, ไม่เลือก = ตามเครื่อง) · koinzTheme.get/set/toggle
+public/js/theme.js   ธีมสว่าง/มืด โหลดใน <head> ทุกหน้า (data-theme บน <html>, ค่าเริ่มต้นสว่างเสมอ ลูกค้ากดเปลี่ยนเอง จำใน localStorage) · koinzTheme.get/set/toggle
 public/img/games/    รูปปกเกม (games.json → cover) ไม่มีรูป = ตัวอักษรบนสีของเกม
 public/js/pile.js    renderPile(svg, level, label) + pileLevel(packages, id) — กองเหรียญ voxel
 public/index.html    หน้าแรก + เติมเกม (?game=<slug>) · game.html เป็นแค่ redirect · order.html มี 4 มุมมองตามสถานะ

@@ -1,20 +1,15 @@
-// ธีมสว่าง/มืด — โหลดใน <head> ก่อนหน้าเว็บวาด (กันหน้ากระพริบเป็นสีสว่าง) · ไม่ใช้ค่าอื่นจากไฟล์อื่น
-// ลูกค้าเลือกเอง → เก็บใน localStorage (koinz_theme) · ยังไม่เลือก = ตามธีมของเครื่อง (prefers-color-scheme)
+// ธีมสว่าง/มืด — โหลดใน <head> ก่อนหน้าเว็บวาด (กันหน้ากระพริบ) · ไม่ใช้ค่าอื่นจากไฟล์อื่น
+// ค่าเริ่มต้น = ธีมสว่างเสมอ (ไม่ตามธีมของเครื่อง) · ลูกค้ากดเปลี่ยนเอง → จำไว้ใน localStorage (koinz_theme)
 (function () {
   var KEY = 'koinz_theme';
   var root = document.documentElement;
-  var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
-  function saved() {
-    try {
-      var v = localStorage.getItem(KEY);
-      return v === 'dark' || v === 'light' ? v : null;
-    } catch (e) {
-      return null; // โหมดส่วนตัว / ปิด storage
-    }
-  }
   function current() {
-    return saved() || (media && media.matches ? 'dark' : 'light');
+    try {
+      return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light';
+    } catch (e) {
+      return 'light'; // โหมดส่วนตัว / ปิด storage
+    }
   }
   function apply() {
     root.setAttribute('data-theme', current());
@@ -22,11 +17,6 @@
   }
 
   apply();
-  if (media && media.addEventListener) {
-    media.addEventListener('change', function () {
-      if (!saved()) apply();
-    });
-  }
 
   window.koinzTheme = {
     get: current,
@@ -34,10 +24,11 @@
       try {
         localStorage.setItem(KEY, v === 'dark' ? 'dark' : 'light');
       } catch (e) { /* จำไม่ได้ก็ยังเปลี่ยนในหน้านี้ */ }
-      apply();
+      root.setAttribute('data-theme', v === 'dark' ? 'dark' : 'light');
+      document.dispatchEvent(new CustomEvent('koinz:theme', { detail: root.getAttribute('data-theme') }));
     },
     toggle: function () {
-      this.set(current() === 'dark' ? 'light' : 'dark');
+      this.set(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     },
   };
 })();
