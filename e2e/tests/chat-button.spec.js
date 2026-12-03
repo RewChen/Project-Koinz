@@ -35,6 +35,31 @@ async function coveredByChat(page, locator) {
   });
 }
 
+// แถบหัวหน้าร้านบนมือถือ: ปุ่มแชทซ่อนอยู่ในเมนู ☰ · ☰ อยู่แถวเดียวกับโลโก้/ยอดเงิน กดง่าย ไม่ล้นจอ
+async function expectChatInBurger(page) {
+  const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+  await expect(burger).toBeVisible();
+  const layout = await burger.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const others = [...el.closest('.hd-in').querySelectorAll('a, button')]
+      .filter((x) => x !== el && x.getBoundingClientRect().width > 0).map((x) => x.getBoundingClientRect());
+    return {
+      size: Math.min(box.width, box.height),
+      oneRow: others.every((r) => r.top < box.bottom && r.bottom > box.top),
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(layout).toMatchObject({ oneRow: true, pageOverflow: 0 });
+  expect(layout.size).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.chat-launch')).toHaveCount(1);
+  await burger.click();
+  await page.getByRole('button', { name: 'แชทกับแอดมิน' }).click();
+  const panel = page.getByRole('dialog', { name: 'แชทกับแอดมิน' });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+
 // มือถือ: อยู่แถวเดียวกับหัวหน้าจอ ไม่ลอย กดง่าย (≥44px) ไม่ล้นจอ และยังเปิด/ปิดแผงได้
 async function expectInHeader(page) {
   await expect(page.locator('header .chat-launch')).toBeVisible(); // ย้ายปุ่มเกิดหลัง event ปรับจอ/วาดใหม่
@@ -97,16 +122,16 @@ for (const size of PHONES) {
       expect(await coveredByChat(page, page.getByRole('link', { name: 'ติดต่อร้านทาง LINE' }))).toBe(0);
     });
 
-    test('หน้าแรก: ปุ่มแชทอยู่ในแถบหัว', async ({ page }) => {
+    test('หน้าแรก: แชทอยู่ในเมนู ☰ (ดีไซน์เมนูเบอร์เกอร์)', async ({ page }) => {
       await page.goto('/');
-      await expectInHeader(page);
+      await expectChatInBurger(page);
     });
 
-    test('หน้าแรกตอนล็อกอิน (ลิงก์ในหัวยาวขึ้น): ปุ่มยังอยู่แถวเดียวกัน', async ({ page }) => {
+    test('หน้าแรกตอนล็อกอิน: โลโก้ · ยอดเงิน · ☰ แถวเดียว ไม่ล้นจอ', async ({ page }) => {
       await newMember(page);
       await page.goto('/');
-      await expect(page.locator('#member-link')).toHaveText('บัญชีของฉัน');
-      await expectInHeader(page);
+      await expect(page.getByRole('link', { name: /^ยอดเงิน ฿/ })).toBeVisible();
+      await expectChatInBurger(page);
     });
 
     test('หน้าออเดอร์: ปุ่มแชทยังอยู่ในแถบหัวหลังสถานะเปลี่ยน (หน้าวาดใหม่)', async ({ page, request }) => {
@@ -139,6 +164,11 @@ test.describe('จอคอม', () => {
       inHeader: !!el.closest('header'),
     }))).toEqual({ fixed: 'fixed', inHeader: false });
   };
+
+  test('หน้าแรก: ปุ่มแชทอยู่ในแถบหัวเป็นไอคอนกลม (ดีไซน์ navbar)', async ({ page }) => {
+    await page.goto('/');
+    await expectInHeader(page);
+  });
 
   test('ปุ่มแชทลอยมุมขวาล่างเหมือนเดิม และย้ายตามเมื่อปรับขนาดจอ', async ({ page, request }) => {
     await newOrderPage(page, request);

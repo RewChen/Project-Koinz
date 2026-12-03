@@ -42,7 +42,7 @@ TRUST_PROXY=1
 SHOP_NAME=Koinz (ทดสอบ)
 PROMPTPAY_ID=<ใช้เบอร์/เลขบัตรจริงได้ แต่ห้ามโอนเงินจริงตอนทดสอบ>
 PROMPTPAY_NAME=<ชื่อบัญชี>
-ORDER_TTL_MINUTES=15
+ORDER_TTL_MINUTES=5
 
 # ข้อมูลร้าน (หน้าเกี่ยวกับร้าน / นโยบายคืนเงิน) — ลิงก์ต้องเป็น https://
 SHOP_LINE_ID=deworldr

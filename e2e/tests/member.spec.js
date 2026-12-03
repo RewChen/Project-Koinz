@@ -1,6 +1,6 @@
 // E2E_TEST_SPEC Phase 3 — สมาชิก
 const crypto = require('node:crypto');
-const { test, expect, inPage, newCredentials, newMember, adminLogin, openAdmin, readMailLink, sql, dbDump } = require('../fixtures');
+const { test, expect, inPage, newCredentials, newMember, createOrder, adminLogin, openAdmin, readMailLink, sql, dbDump } = require('../fixtures');
 
 const MSG = {
   badLogin: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ตรวจแล้วลองใหม่อีกครั้ง',
@@ -254,13 +254,15 @@ test('3.9 ลบบัญชี (PDPA): ข้อมูลส่วนตัว�
 });
 
 // ---------- 3.10 ----------
-test('3.10 สั่งแบบไม่ล็อกอิน → สมัคร → ผูกเข้าบัญชีได้เฉพาะของตัวเอง', async ({ page, browser }) => {
+test('3.10 ออเดอร์ guest เก่าในเครื่อง → สมัคร → ผูกเข้าบัญชีได้เฉพาะของตัวเอง', async ({ page, browser, request }) => {
+  // ตอนนี้สั่งซื้อต้องล็อกอิน: จำลองออเดอร์ guest ที่สั่งไว้ก่อนเปลี่ยน (ไม่มีเจ้าของ + อยู่ใน localStorage แบบโค้ดเดิม)
+  const placed = await createOrder(request, 'rov', 'rov-1', { uid: uniqueUid() });
+  sql(`UPDATE orders SET user_id = NULL WHERE id = '${placed.id}'`);
+  const order = { id: placed.id, token: placed.token };
   await page.goto('./?game=rov');
-  await page.getByRole('textbox', { name: 'OpenID' }).fill(uniqueUid());
-  await page.getByRole('button', { name: /^ไป(หน้า)?ชำระเงิน/ }).click();
-  await expect(page).toHaveURL(/order\.html\?id=KZ/);
-  const { searchParams } = new URL(page.url());
-  const order = { id: searchParams.get('id'), token: searchParams.get('t') };
+  await page.evaluate((o) => {
+    localStorage.setItem('koinz_orders', JSON.stringify([{ ...o, gameName: 'Garena RoV', packageName: 'คูปอง 35', gameSlug: 'rov' }]));
+  }, order);
 
   const stranger = await (await browser.newContext()).newPage();
   await newMember(stranger);

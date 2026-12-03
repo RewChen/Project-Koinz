@@ -1,9 +1,10 @@
 // E2E_TEST_SPEC Phase 1 — เส้นทางหลัก: ลูกค้าและแอดมินกดเว็บจริงตั้งแต่ต้นจนจบ
 const crypto = require('node:crypto');
-const { test, expect, createOrder, openAdmin, signWebhook, mock } = require('../fixtures');
+const { test, expect, createOrder, newMember, openAdmin, signWebhook, mock } = require('../fixtures');
 const { decodeQr, parseTlv, crc16 } = require('../qr');
 
-const ORDER_URL = /\/order\.html\?id=KZ[^&]+&t=.+/;
+// สั่งซื้อต้องล็อกอิน → ออเดอร์อยู่ในบัญชี เปิดด้วย session ไม่มี token ในลิงก์
+const ORDER_URL = /\/order\.html\?id=KZ[^&]+$/;
 const PASSWORD = () => `Pw-${crypto.randomBytes(18).toString('base64url')}`;
 
 const orderIdOf = (page) => new URL(page.url()).searchParams.get('id');
@@ -22,13 +23,27 @@ async function openGame(page, slug) {
 
 test.beforeEach(async () => mock.mode('ok'));
 
-test('1.1 ลูกค้าทั่วไปซื้อ RoV: เลือกเกม → UID → ตรวจชื่อ → แพ็ก → หน้า QR', async ({ page }) => {
+test('1.1 ลูกค้าซื้อ RoV: เลือกเกม → UID → ตรวจชื่อ → แพ็ก → ต้องเข้าสู่ระบบ → กลับมาที่เดิม → หน้า QR', async ({ page }) => {
   await openGame(page, 'rov');
   await page.getByRole('textbox', { name: 'OpenID' }).fill('123456789');
   await page.getByRole('button', { name: 'ตรวจสอบชื่อในเกม' }).click();
   await expect(page.locator('#help')).toContainText('ชื่อในเกม: E2E 123456789');
 
   await page.getByRole('radio', { name: /^คูปอง 70 ฿/ }).click();
+  await expect(page.locator('#total')).toHaveText('฿69');
+  // ยังไม่ได้ล็อกอิน → ไปหน้าเข้าสู่ระบบ (จำเกมไว้ใน ?next=)
+  await payButton(page).click();
+  await expect(page).toHaveURL(/\/login\.html\?next=%2F%3Fgame%3Drov$/);
+
+  // สมัครสมาชิกจากหน้าเดียวกัน → กลับมาที่ RoV พร้อมแพ็กและ UID ที่เลือกไว้ (ไม่กดจ่ายแทน)
+  await page.goto(`signup.html${new URL(page.url()).search}`);
+  await page.locator('#email').fill(`shopper@${crypto.randomBytes(6).toString('hex')}.e2e.test`);
+  await page.locator('#password').fill(PASSWORD());
+  await page.locator('#terms').check();
+  await page.locator('#go').click();
+  await expect(page).toHaveURL(/\/\?game=rov$/);
+  await expect(page.getByRole('radio', { name: /^คูปอง 70 ฿/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('textbox', { name: 'OpenID' })).toHaveValue('123456789');
   await expect(page.locator('#total')).toHaveText('฿69');
   await payButton(page).click();
 
@@ -42,7 +57,7 @@ test('1.1 ลูกค้าทั่วไปซื้อ RoV: เลือก�
 
   // นับถอยหลังเดินจริง
   const left = visible(page, '.left');
-  await expect(left).toHaveText(/^1[45]:\d\d$/);
+  await expect(left).toHaveText(/^[45]:\d\d$/); // QR อยู่ได้ 5 นาที
   const first = await left.textContent();
   await expect(left).not.toHaveText(first);
 });
@@ -115,6 +130,7 @@ async function expectOrdered(page, shown) {
 }
 
 test('1.5 Mobile Legends: User ID + Zone ID', async ({ page }) => {
+  await newMember(page);
   await openGame(page, 'mobile-legends');
   const uid = page.getByRole('textbox', { name: 'User ID' });
   const zone = page.getByRole('textbox', { name: 'Zone ID' });
@@ -129,6 +145,7 @@ test('1.5 Mobile Legends: User ID + Zone ID', async ({ page }) => {
 });
 
 test('1.5 Genshin Impact: UID + เซิร์ฟเวอร์แบบเลือก', async ({ page }) => {
+  await newMember(page);
   await openGame(page, 'genshin-impact');
   const uid = page.getByRole('textbox', { name: 'UID' });
   await uid.fill('123');
@@ -140,6 +157,7 @@ test('1.5 Genshin Impact: UID + เซิร์ฟเวอร์แบบเล
 });
 
 test('1.5 VALORANT: Riot ID แบบ ชื่อ#แท็ก', async ({ page }) => {
+  await newMember(page);
   await openGame(page, 'valorant');
   const riot = page.getByRole('textbox', { name: 'Riot ID' });
   await riot.fill('Koinz');
@@ -157,7 +175,7 @@ test('1.6 สมาชิกซื้อ: ออเดอร์เข้าบ�
   await expect(page).toHaveURL(/account\.html/);
 
   await openGame(page, 'rov');
-  await expect(page.locator('#member-link')).toHaveText('บัญชีของฉัน');
+  await expect(page.getByRole('link', { name: /^ยอดเงิน ฿/ })).toBeVisible(); // ล็อกอินแล้ว: แถบหัวแสดงยอดเงิน
   await page.getByRole('textbox', { name: 'OpenID' }).fill('555666777');
   await page.getByRole('radio', { name: /^คูปอง 35 ฿/ }).click();
   await payButton(page).click();
@@ -192,9 +210,22 @@ async function expectEscCloses(page, { launcher, panel }) {
   await expect(launcher).toBeFocused();
 }
 
-test('1.7 ปุ่มแชทลอยหน้าแรก: เปิด → ลิงก์ LINE → Esc ปิดและโฟกัสกลับ', async ({ page }) => {
+test('1.7 ปุ่มแชทหน้าแรก: เปิด → ลิงก์ LINE → Esc ปิดและโฟกัสกลับ', async ({ page, isMobile }) => {
   await page.goto('/');
-  await expectEscCloses(page, await checkChat(page));
+  if (!isMobile) return expectEscCloses(page, await checkChat(page));
+  // มือถือ: แชทอยู่ในเมนู ☰ (ดีไซน์เมนูเบอร์เกอร์) · ปิดแผงแล้วโฟกัสกลับที่ปุ่ม ☰
+  const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+  await burger.click();
+  const panel = await (async () => {
+    await page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true }).click();
+    const p = page.getByRole('dialog', { name: 'แชทกับแอดมิน' });
+    await expect(p).toBeVisible();
+    await expect(p.getByRole('link', { name: 'เริ่มแชทกับแอดมิน' })).toHaveAttribute('href', 'https://line.me/ti/p/~e2e-test');
+    return p;
+  })();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(burger).toBeFocused();
 });
 
 test('1.7 ปุ่มแชทลอยหน้าออเดอร์: แสดงเลขออเดอร์ในแผง', async ({ page, request }) => {

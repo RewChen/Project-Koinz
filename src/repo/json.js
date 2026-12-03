@@ -13,6 +13,45 @@ function appendAuditSync(entries) {
   });
 }
 
+// ---------- กระเป๋าเงิน (เงินเป็นสตางค์) ----------
+const walletBalanceSync = (userId) => store.read('wallets', []).find((w) => w.userId === userId)?.balanceSatang ?? 0;
+
+// → { entry, balance, applied } · (source, ref) ซ้ำ → รายการเดิม applied: false · ยอดจะติดลบ → throw INSUFFICIENT_FUNDS
+// ตรวจทุกอย่างก่อนเขียน จึงถ้า throw จะไม่มีไฟล์ไหนเปลี่ยน
+function applyWalletEntrySync(e) {
+  const entries = store.read('wallet_entries', []);
+  const dup = entries.find((x) => x.source === e.source && x.ref === e.ref);
+  if (dup) return { entry: dup, balance: walletBalanceSync(e.userId), applied: false };
+  const after = walletBalanceSync(e.userId) + e.amountSatang;
+  if (after < 0) {
+    const err = new Error('INSUFFICIENT_FUNDS');
+    err.code = 'INSUFFICIENT_FUNDS';
+    throw err;
+  }
+  const at = e.createdAt || new Date().toISOString();
+  const entry = {
+    id: (entries.at(-1)?.id || 0) + 1,
+    userId: e.userId, amountSatang: e.amountSatang, balanceAfter: after, source: e.source, ref: e.ref,
+    orderId: e.orderId ?? null, note: e.note || '', actor: e.actor, createdAt: at,
+  };
+  store.update('wallet_entries', [], (list) => {
+    list.push(entry);
+  });
+  store.update('wallets', [], (list) => {
+    const w = list.find((x) => x.userId === e.userId);
+    if (w) Object.assign(w, { balanceSatang: after, updatedAt: at });
+    else list.push({ userId: e.userId, balanceSatang: after, updatedAt: at });
+  });
+  return { entry, balance: after, applied: true };
+}
+
+// พร้อมเพย์ที่ยังรับยอดได้: รอโอน หรือหมดเวลาแล้ว (สร้างหลัง sinceIso)
+function promptPayOpenSync(sinceIso) {
+  const since = Date.parse(sinceIso);
+  return store.read('topups', []).filter((t) =>
+    t.method === 'promptpay' && (t.status === 'pending' || t.status === 'expired') && Date.parse(t.createdAt) >= since);
+}
+
 module.exports = {
   kind: 'json',
   async init() {},
@@ -67,11 +106,13 @@ module.exports = {
     return out;
   },
   // apply(orderปัจจุบัน|null) → { patch, history, audit } หรือ throw — ทั้งหมดในจังหวะเดียว
-  async transitionOrder(id, apply) {
+  // walletEntry (ถ้ามี): ตัด/คืนยอดเงินก่อนบันทึกออเดอร์ — ยอดไม่พอ = throw และออเดอร์ไม่เปลี่ยน
+  async transitionOrder(id, apply, walletEntry = null) {
     let auditEntry;
     const order = store.update('orders', [], (list) => {
       const cur = list.find((o) => o.id === id) || null;
       const { patch, history, audit } = apply(cur ? structuredClone(cur) : null);
+      if (walletEntry) applyWalletEntrySync({ ...walletEntry, createdAt: history.at });
       Object.assign(cur, patch);
       cur.history = [...(cur.history || []), history];
       auditEntry = audit;
@@ -164,6 +205,30 @@ module.exports = {
       return { user: structuredClone(user), created: true };
     });
   },
+  // ---------- บัญชี Google / Facebook ที่ผูกไว้ ----------
+  async findIdentity(provider, subject) {
+    const i = store.read('user_identities', []).find((x) => x.provider === provider && x.subject === subject);
+    if (!i) return null;
+    const u = store.read('users', []).find((x) => x.id === i.userId);
+    return u && !u.deletedAt ? { userId: i.userId } : null;
+  },
+  async linkIdentity({ provider, subject, userId, email, at }) {
+    return store.update('user_identities', [], (list) => {
+      if (list.some((x) => x.provider === provider && x.subject === subject)) return false;
+      list.push({ provider, subject, userId, email: email || '', createdAt: at, lastLoginAt: at });
+      return true;
+    });
+  },
+  async touchIdentity(provider, subject, at) {
+    store.update('user_identities', [], (list) => {
+      const i = list.find((x) => x.provider === provider && x.subject === subject);
+      if (i) i.lastLoginAt = at;
+    });
+  },
+  async listIdentities(userId) {
+    return store.read('user_identities', []).filter((x) => x.userId === userId).map((x) => x.provider);
+  },
+
   async findUserByEmail(email) {
     return store.read('users', []).find((u) => u.email === email && !u.deletedAt) || null;
   },
@@ -283,7 +348,7 @@ module.exports = {
   },
   // ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, ออเดอร์เก่าไม่ผูกกับ user แล้ว, แถว users เหลือแบบไม่มีข้อมูลส่วนตัว
   async deleteUserAccount(id, now) {
-    for (const name of ['sessions', 'saved_players', 'password_resets']) {
+    for (const name of ['sessions', 'saved_players', 'password_resets', 'user_identities']) {
       store.update(name, [], (list) => {
         const keep = list.filter((x) => x.userId !== id);
         list.splice(0, list.length, ...keep);
@@ -340,6 +405,148 @@ module.exports = {
       o.userId = userId;
       return true;
     });
+  },
+
+  // ---------- กระเป๋าเงิน (เงินเป็นสตางค์) ----------
+  async getWalletBalance(userId) {
+    return walletBalanceSync(userId);
+  },
+  async listWalletEntries(userId, limit = 50) {
+    const all = store.read('wallet_entries', []);
+    const out = [];
+    for (let i = all.length - 1; i >= 0 && out.length < limit; i--) if (all[i].userId === userId) out.push(all[i]);
+    return out;
+  },
+  async applyWalletEntry(entry) {
+    return applyWalletEntrySync(entry);
+  },
+  // หลังบ้าน: q ว่าง = ทุกบัญชีที่มีกระเป๋าเงิน · มี q = ค้นจากอีเมล (รวมบัญชีที่ยังไม่เคยเติม)
+  async listWallets({ q = '', limit = 100 } = {}) {
+    const wallets = new Map(store.read('wallets', []).map((w) => [w.userId, w]));
+    const needle = q.toLowerCase();
+    return store
+      .read('users', [])
+      .filter((u) => !u.deletedAt && (needle ? u.email.toLowerCase().includes(needle) : wallets.has(u.id)))
+      .map((u) => {
+        const w = wallets.get(u.id);
+        return { userId: u.id, email: u.email, balanceSatang: w?.balanceSatang ?? 0, updatedAt: w?.updatedAt ?? null };
+      })
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.email.localeCompare(b.email))
+      .slice(0, limit);
+  },
+  async walletTotal() {
+    return store.read('wallets', []).reduce((sum, w) => sum + w.balanceSatang, 0);
+  },
+
+  // ---------- คำขอเติมเงิน ----------
+  async insertTopup(t) {
+    store.update('topups', [], (list) => {
+      // เหมือน unique index ใน pg: ยอดพร้อมเพย์ที่รอโอนห้ามซ้ำ
+      if (t.method === 'promptpay' && t.status === 'pending'
+        && list.some((x) => x.method === 'promptpay' && x.status === 'pending' && x.amountSatang === t.amountSatang)) {
+        const e = new Error('duplicate pending promptpay amount');
+        e.code = '23505';
+        throw e;
+      }
+      list.push({ amountSatang: null, reason: '', secret: null, ...t });
+    });
+    return t;
+  },
+  async getTopup(id) {
+    return store.read('topups', []).find((t) => t.id === id) || null;
+  },
+  // อัปเดตเฉพาะเมื่อสถานะปัจจุบันอยู่ใน fromStatuses → รายการใหม่ หรือ null
+  async updateTopup(id, patch, fromStatuses = null) {
+    return store.update('topups', [], (list) => {
+      const t = list.find((x) => x.id === id);
+      if (!t || (fromStatuses && !fromStatuses.includes(t.status))) return null;
+      for (const k of ['status', 'amountSatang', 'reason', 'secret', 'updatedAt', 'payRef', 'paidAt']) if (k in patch) t[k] = patch[k];
+      return structuredClone(t);
+    });
+  },
+  async listTopups({ status = '', limit = 100 } = {}) {
+    const emails = new Map(store.read('users', []).map((u) => [u.id, u.email]));
+    const all = store.read('topups', []);
+    const out = [];
+    for (let i = all.length - 1; i >= 0 && out.length < limit; i--) {
+      if (!status || all[i].status === status) out.push({ ...all[i], email: emails.get(all[i].userId) || '' });
+    }
+    return out;
+  },
+  async listUserTopups(userId, limit = 50) {
+    return store.read('topups', []).filter((t) => t.userId === userId).reverse().slice(0, limit);
+  },
+  // พร้อมเพย์: ยอด (สตางค์) ที่ถูกจองอยู่ = รอโอน หรือหมดเวลาแต่ยังรับยอดที่มาช้าได้ (สร้างหลัง sinceIso)
+  async reservedPromptPayAmounts(sinceIso) {
+    return promptPayOpenSync(sinceIso).map((t) => t.amountSatang);
+  },
+  async findPromptPayByAmount(amountSatang, sinceIso) {
+    return promptPayOpenSync(sinceIso).filter((t) => t.amountSatang === amountSatang).reverse();
+  },
+  async findTopupByPayRef(ref) {
+    return store.read('topups', []).find((t) => t.payRef === ref) || null;
+  },
+  async expireTopups(nowIso) {
+    const ids = [];
+    store.update('topups', [], (list) => {
+      for (const t of list) {
+        if (t.method === 'promptpay' && t.status === 'pending' && t.expiresAt && Date.parse(t.expiresAt) <= Date.parse(nowIso)) {
+          Object.assign(t, { status: 'expired', updatedAt: nowIso });
+          ids.push(t.id);
+        }
+      }
+    });
+    return ids;
+  },
+
+  // ---------- คูปองเติมเงิน ----------
+  async insertCoupons(list) {
+    store.update('coupons', [], (all) => {
+      const codes = new Set(all.map((k) => k.code));
+      for (const k of list) {
+        if (codes.has(k.code)) {
+          const e = new Error('duplicate coupon code');
+          e.code = '23505';
+          throw e;
+        }
+        codes.add(k.code);
+      }
+      for (const k of list) all.push({ usedCount: 0, active: true, note: '', expiresAt: null, ...k });
+    });
+    return list;
+  },
+  async listCoupons(limit = 200) {
+    return store.read('coupons', []).slice().reverse().slice(0, limit);
+  },
+  async setCouponActive(id, active) {
+    return store.update('coupons', [], (list) => {
+      const k = list.find((x) => x.id === id);
+      if (!k) return null;
+      k.active = active;
+      return structuredClone(k);
+    });
+  },
+  // ใช้คูปอง → { coupon, entry, balance } หรือ { error: not_found|inactive|expired|mine|used_up }
+  async redeemCoupon({ code, userId, at }) {
+    const k = store.read('coupons', []).find((x) => x.code === code);
+    if (!k) return { error: 'not_found' };
+    if (!k.active) return { error: 'inactive' };
+    if (k.expiresAt && Date.parse(k.expiresAt) <= Date.parse(at)) return { error: 'expired' };
+    if (store.read('coupon_redemptions', []).some((r) => r.couponId === k.id && r.userId === userId)) return { error: 'mine' };
+    if (k.usedCount >= k.maxUses) return { error: 'used_up' };
+    const w = applyWalletEntrySync({
+      userId, amountSatang: k.amountSatang, source: 'coupon', ref: `${k.id}:${userId}`,
+      note: 'คูปองเติมเงิน', actor: 'customer', createdAt: at,
+    });
+    store.update('coupon_redemptions', [], (list) => {
+      list.push({ couponId: k.id, userId, createdAt: at });
+    });
+    const coupon = store.update('coupons', [], (list) => {
+      const x = list.find((y) => y.id === k.id);
+      x.usedCount += 1;
+      return structuredClone(x);
+    });
+    return { coupon, entry: w.entry, balance: w.balance };
   },
 };
 

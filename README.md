@@ -1,6 +1,6 @@
 # Koinz — เว็บเติมเกม
 
-เว็บเติมเกมแบบครบวงจร: ลูกค้าเลือกเกม → กรอกข้อมูลผู้เล่น (ช่องตามแต่ละเกม) → เลือกแพ็กเกจ → สแกนจ่าย QR PromptPay → ระบบยืนยันยอด (webhook หรือแอดมิน) → เติมเข้าเกม (อัตโนมัติผ่าน supplier หรือแอดมินเติมเอง)
+เว็บเติมเกมแบบครบวงจร: ลูกค้าเลือกเกม → กรอกข้อมูลผู้เล่น (ช่องตามแต่ละเกม) → เลือกแพ็กเกจ → เข้าสู่ระบบ (สมาชิกเท่านั้นที่สั่งซื้อได้) → สแกนจ่าย QR PromptPay → ระบบยืนยันยอด (webhook หรือแอดมิน) → เติมเข้าเกม (อัตโนมัติผ่าน supplier หรือแอดมินเติมเอง)
 
 - เบา: Express + HTML/JS ล้วน + ไฟล์ JSON ไม่ต้องมี Redis/ฐานข้อมูล
 - ออเดอร์หมดอายุเอง, กันสั่งซ้ำ (idempotency), สถานะ real-time ผ่าน SSE
@@ -156,6 +156,19 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 
 ทุกการเปลี่ยนสถานะผ่าน `transition()` ใน `src/orders.js` ที่เดียว: เช็คสถานะต้นทางที่อนุญาต, บันทึก `history` และ `data/audit.json` พร้อมผู้ทำ (`customer` / `admin` / `webhook` / `system`) และ push ไปยังหน้าออเดอร์ผ่าน SSE
 
+จ่ายด้วยยอดเงินในบัญชี (กระเป๋าเงิน): `pending_payment` / `expired` → `paid` ทันที (`paidWith: "wallet"`) โดยตัดยอดใน transaction เดียวกับการเปลี่ยนสถานะ — ยอดไม่พอ = ไม่มีอะไรเปลี่ยน · เติมไม่สำเร็จ (`refund_needed`) แอดมินกด "คืนเข้ายอดเงิน" → `refunded` + คืนยอด
+
+### กระเป๋าเงินสมาชิก
+
+- ยอดเงินเก็บเป็นสตางค์ ยอดคงเหลือเปลี่ยนได้ทางเดียวคือเพิ่มรายการใน `wallet_entries` (`src/wallet.js`) — ยอดติดลบไม่ได้
+- ทุกรายการมี `source` + `ref` ที่ไม่ซ้ำ (เช่น `order` + เลขออเดอร์) ส่งซ้ำกี่ครั้งก็ตัด/เติมครั้งเดียว
+- ลบบัญชีไม่ได้ขณะยังมียอดเงินเหลือ
+- ช่องทางเติมเงิน: **ซองอั่งเปา TrueMoney** (ตั้ง `TRUEMONEY_GIFT_PHONE`) — ยอดเข้าตามที่ TrueMoney บอกว่าร้านได้รับจริง · TrueMoney ตอบไม่ชัด = รายการค้าง `pending` แจ้งเตือนแอดมิน ให้ลองใหม่/ปฏิเสธในหลังบ้าน · รหัสซองเก็บเฉพาะตอนค้างแล้วลบทิ้ง
+- **พร้อมเพย์อัตโนมัติ** (เปิดเมื่อตั้ง `PROMPTPAY_ID`) — ลูกค้าใส่บาทเต็ม → QR ยอดต่อท้ายสตางค์ 1–99 ที่ไม่ซ้ำกับรายการที่รอโอน (เช่น ฿100.37) → เงินเข้าบัญชีร้าน → ระบบภายนอก (แอปอ่านแจ้งเตือนธนาคาร / payment gateway) ยิง `POST /api/webhooks/bank-transfer` → จับคู่ด้วยยอดแล้วเข้ายอดทันที · ยังไม่ได้ต่อระบบแจ้งเงินเข้า = แอดมินกด "ยืนยันได้รับเงิน" ในหลังบ้าน · QR หมดเวลาตาม `ORDER_TTL_MINUTES` แต่ยังรับยอดที่มาช้าได้ 24 ชม.
+- **ออเดอร์ของฉัน** อยู่ในหน้าบัญชี (`account.html#orders`) ไม่แสดงในหน้าเติมเกม
+- **คูปองเติมเงิน** — แอดมินสร้างในหลังบ้าน (มูลค่า, จำนวนใบ, ใช้ได้กี่ครั้งต่อใบ, วันหมดอายุ) รหัสแบบ `ABCD-2345-EFGH` · ลูกค้า 1 บัญชีใช้รหัสเดิมได้ครั้งเดียว · ปิดคูปองได้
+- แอดมินปรับยอดเองได้ในหลังบ้าน
+
 ## ตัวแปร .env
 
 | ตัวแปร | ค่าเริ่มต้น | คำอธิบาย |
@@ -170,7 +183,7 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `DATABASE_URL` | – | ตั้ง = ใช้ PostgreSQL แทนไฟล์ JSON (migrate + ใส่เกมตั้งต้นเองตอนเริ่ม) — ใน Docker Compose ตั้งให้อัตโนมัติ |
 | `POSTGRES_PASSWORD` | – | รหัสผ่าน PostgreSQL สำหรับ Docker Compose (จำเป็นเมื่อใช้ Docker) |
 | `TEST_DATABASE_URL` | – | ใช้กับ `npm run test:pg` เท่านั้น: เทสจะสร้าง/ลบฐานข้อมูลชั่วคราวผ่าน connection นี้ |
-| `ORDER_TTL_MINUTES` | `15` | เวลาให้ลูกค้าโอน (นาที, ใส่ทศนิยมได้) |
+| `ORDER_TTL_MINUTES` | `5` | เวลาให้ลูกค้าโอน (นาที, ใส่ทศนิยมได้) |
 | `SHOP_LINE_URL` | – | ลิงก์ LINE ร้าน (ต้องเป็น `https://`) ใช้กับปุ่มแชทลอยและลิงก์ติดต่อในหน้าออเดอร์ / เกี่ยวกับร้าน / คืนเงิน |
 | `SHOP_LINE_ID` | – | LINE ID ที่แสดงเป็นข้อความในหน้าเกี่ยวกับร้าน เช่น `@koinz` (ว่าง = ซ่อนแถว) |
 | `SHOP_FACEBOOK_URL` | – | ลิงก์เพจ Facebook (ต้องเป็น `https://` ไม่งั้นไม่แสดง) |
@@ -191,12 +204,19 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `LOOKUP_API_KEY` | – | API key ของระบบตรวจชื่อ (ส่งเป็น `Authorization: Bearer`) |
 | `LOOKUP_MOCK` | `0` | `1` = ชื่อจำลอง "ผู้เล่นทดสอบ ####" สำหรับทดสอบเท่านั้น ห้ามเปิดบนร้านจริง |
 | `ADMIN_ALERT_WEBHOOK` | – | Webhook ของ Discord หรือ Slack สำหรับแจ้งเตือนแอดมิน (ไม่ตั้ง = พิมพ์ลง log) |
+| `TRUEMONEY_GIFT_PHONE` | – | เบอร์มือถือ 10 หลักที่ผูก TrueMoney Wallet ของร้าน — ลูกค้าเติมเงินเข้ากระเป๋าด้วยลิงก์ซองอั่งเปาได้ (เว้นว่าง = ปิด · ใช้ API ไม่ทางการ) |
+| `TRUEMONEY_GIFT_API_URL` | `https://gift.truemoney.com` | ที่อยู่ระบบซองอั่งเปา (เปลี่ยนเฉพาะตอนเทส) |
+| `WALLET_TOPUP_MIN` | `1` | เติมเงินผ่านพร้อมเพย์ขั้นต่ำต่อครั้ง (บาทเต็ม) |
+| `WALLET_TOPUP_MAX` | `50000` | เติมเงินผ่านพร้อมเพย์สูงสุดต่อครั้ง (บาทเต็ม) |
 | `FRONTEND_ORIGIN` | – | โดเมนหน้าร้านที่อยู่คนละที่กับ API (CORS) คั่นหลายอันด้วย `,` เช่น `https://rewchen.github.io` |
 | `TRUST_PROXY` | – | ตั้งเมื่ออยู่หลัง nginx/proxy เช่น `1` หรือ `loopback` (ให้ rate limit เห็น IP จริง) |
 | `RATE_LIMIT_OFF` | `0` | `1` = ปิด rate limit (ใช้ตอนเทสเท่านั้น) |
 | `SESSION_SECRET` | – (สุ่มทุกครั้งที่ start) | ใช้ทำ HMAC ของ IP ใน session สมาชิก — production ต้องตั้งเอง ยาว ≥ 32 ตัว ไม่งั้นไม่ยอมเริ่ม |
 | `TERMS_VERSION` | `2026-11` | เวอร์ชันเงื่อนไขการใช้งานที่บันทึกตอนสมาชิกสมัคร (เปลี่ยนเมื่อแก้เงื่อนไข) |
 | `LINE_LOGIN_ENABLED` | `0` | `1` = แสดงปุ่มเข้าสู่ระบบด้วย LINE (เฟสถัดไป) |
+| `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | – | เข้าสู่ระบบด้วย Google (OAuth client แบบ Web application) · redirect URI `<PUBLIC_URL>/api/auth/oauth/google/callback` · เว้นว่าง = ไม่แสดงปุ่ม |
+| `FACEBOOK_APP_ID` · `FACEBOOK_APP_SECRET` | – | เข้าสู่ระบบด้วย Facebook (Facebook Login) · redirect URI `<PUBLIC_URL>/api/auth/oauth/facebook/callback` · เว้นว่าง = ไม่แสดงปุ่ม |
+| `GOOGLE_OAUTH_BASE_URL` · `FACEBOOK_OAUTH_BASE_URL` | – | ที่อยู่ระบบ OAuth (เปลี่ยนเฉพาะตอนเทส) |
 | `MAIL_PROVIDER` | – | `resend` = ส่งอีเมลจริง · `log` = เขียนลง log (ทดสอบ) · ว่าง = ปิด "ลืมรหัสผ่าน?" (`/api/config` ส่ง `passwordResetEnabled: false`) |
 | `RESEND_API_KEY` | – | API key ของ Resend (ใช้คู่กับ `MAIL_PROVIDER=resend` และ `MAIL_FROM`) |
 | `MAIL_FROM` | – | ผู้ส่งอีเมล เช่น `Koinz <no-reply@โดเมนร้าน>` (โดเมนต้องยืนยันใน Resend แล้ว) |
@@ -212,13 +232,14 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 
 | Method | Path | ใช้ทำอะไร |
 |---|---|---|
-| GET | `/api/config` | `{shopName, promptPayName, shopLineUrl, lookupEnabled, autoFulfill, orderTtlMinutes, siteBanner, passwordResetEnabled, lineLoginEnabled}` |
-| GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, currency, initial, minPrice`) |
+| GET | `/api/config` | `{shopName, promptPayName, shopLineUrl, lookupEnabled, autoFulfill, orderTtlMinutes, topupMethods, siteBanner, passwordResetEnabled, lineLoginEnabled}` |
+| GET | `/api/games` | รายชื่อเกม (`slug, name, category, color, cover, currency, initial, minPrice`) |
 | GET | `/api/games/:slug` | เกม + `fields` + `packages` (ไม่มี `sku`/`cost`) |
 | POST | `/api/player/lookup` | `{gameSlug, playerInputs}` → `{nickname, mock}` · 404 ถ้ายังไม่เปิดระบบหรือไม่พบผู้เล่น · 30 ครั้ง/นาที |
-| POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token}` (key ซ้ำ → `200` ออเดอร์เดิม) · 20 ครั้ง/นาที · ล็อกอินอยู่ = ผูกกับบัญชี + จำ UID และตอบ `owned: true` (หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) |
+| POST | `/api/orders` | `{gameSlug, packageId, playerInputs, contact?, idempotencyKey?}` → `201 {id, token, owned: true}` (key ซ้ำของตัวเอง → `200` ออเดอร์เดิม, ของคนอื่น → `409`) · 20 ครั้ง/นาที · **ต้องล็อกอิน** (ไม่ได้ล็อกอิน → `401`) และ `Origin` ต้องเป็นเว็บเอง (ไม่งั้น `403`) · ผูกกับบัญชี + จำ UID (`owned: true` = หน้าเว็บไม่เก็บออเดอร์ลงเครื่อง) · ออเดอร์ guest เก่ายังเปิด/แจ้งโอนด้วยลิงก์ token ได้ |
 | GET | `/api/orders/:id?t=token` | ออเดอร์ + `serverTime` + `qr` (เฉพาะตอนรอโอนและยังไม่หมดเวลา) · ไม่มี `t` = ใช้ session ของสมาชิกที่เป็นเจ้าของออเดอร์แทน (หน้าบัญชี) |
 | GET | `/api/orders/:id/events?t=token` | SSE: `event: status` ทุกครั้งที่สถานะเปลี่ยน, `: ping` ทุก 25 วินาที · ไม่มี `t` = session เจ้าของ |
+| POST | `/api/orders/:id/pay-wallet` | จ่ายด้วยยอดเงินในบัญชี (เจ้าของออเดอร์ + `Origin` ของเว็บเอง) → `{ok, balance}` · ยอดไม่พอ → `409` · จ่ายแล้ว/สถานะจ่ายไม่ได้ → `409` · 10 ครั้ง/นาที |
 | POST | `/api/orders/:id/notify` | `{t, note?, lineId?}` ลูกค้าแจ้งโอน (จาก `pending_payment` หรือ `expired`) · 10 ครั้ง/นาที · ไม่มี `t` = session เจ้าของ และต้องมี `Origin` ของเว็บเอง |
 
 ### สมาชิก (cookie `koinz_sid`)
@@ -243,7 +264,12 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | POST | `/api/me/orders/claim` | `[{id, token}]` (จาก localStorage) → `{claimed: [id]}` ผูกเฉพาะที่ token ถูกและยังไม่มีเจ้าของ |
 | GET | `/api/me/players` · `/api/me/players/:gameSlug` | UID ที่บันทึกไว้ `{gameSlug, inputs, label, updatedAt}` (1 รายการต่อเกม อัปเดตทุกครั้งที่สั่งตอนล็อกอิน) |
 | DELETE | `/api/me/players/:gameSlug` | ลบ UID ที่บันทึกของเกมนั้น |
-| POST | `/api/me/delete` | `{password}` → ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, users เหลือแถวแบบไม่มีข้อมูลส่วนตัว, ออเดอร์เก่าเก็บไว้แต่ไม่ผูก |
+| POST | `/api/me/topups/truemoney` | `{link}` ลิงก์ซองอั่งเปา → `200 {status: "credited", amount, balance}` · TrueMoney ไม่ตอบ → `202 {status: "pending"}` (ร้านตรวจต่อ) · ซองใช้ไม่ได้/ลิงก์ผิด → `400` · ปิดช่องทาง → `404` · 10 ครั้ง/ชม. |
+| POST | `/api/me/topups/promptpay` | `{amount}` บาทเต็ม → `201 {id, amount (รวมสตางค์ที่ต้องโอน), qr, expiresAt}` · ยอดเดิมถูกจองครบ → `409` · ปิด (ไม่ตั้ง `PROMPTPAY_ID`) → `404` |
+| GET | `/api/me/topups/:id` | สถานะรายการเติมเงินของตัวเอง `{status: pending\|expired\|credited\|rejected, amount, balance?}` |
+| POST | `/api/me/topups/coupon` | `{code}` → `{amount, balance}` · รหัสผิด `400` · ปิด/หมดอายุ/ใช้ครบ/เคยใช้แล้ว `409` |
+| GET | `/api/me/wallet` | `{balance, entries}` ยอดเงินคงเหลือ (บาท) + 50 รายการล่าสุด `{id, amount, balanceAfter, source, orderId, note, createdAt}` |
+| POST | `/api/me/delete` | `{password}` → ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, users เหลือแถวแบบไม่มีข้อมูลส่วนตัว, ออเดอร์เก่าเก็บไว้แต่ไม่ผูก · ยังมียอดเงินเหลือ → `409` |
 
 ### Webhook
 
@@ -261,6 +287,16 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | GET | `/api/admin/orders?status=&q=` | ค้นจากเลขออเดอร์ / ข้อมูลผู้เล่น / contact / LINE / paymentRef (สูงสุด 500 รายการ ใหม่สุดก่อน) |
 | GET | `/api/admin/orders/:id/audit` | ประวัติทุกการเปลี่ยนสถานะ พร้อมผู้ทำ |
 | POST | `/api/admin/orders/:id/status` | `{status, note?}` → `{ok, autoFulfillQueued}` |
+| POST | `/api/admin/orders/:id/refund-wallet` | `{note?}` ออเดอร์ที่จ่ายด้วยยอดเงินและเป็น `refund_needed` → คืนเข้ายอดเงิน + `refunded` |
+| GET | `/api/admin/topups` | การเติมเงินที่ค้างตรวจ (รวมพร้อมเพย์ที่ QR หมดเวลาใน 24 ชม.) `[{id, email, method, status, amount, reason, createdAt}]` |
+| POST | `/api/admin/topups/:id/retry` · `/reject` | ลองรับซองอีกครั้ง → `{status}` / ปิดรายการโดยไม่เข้ายอด `{reason?}` |
+| POST | `/api/admin/topups/:id/approve` | พร้อมเพย์: ยืนยันว่าได้รับเงินแล้ว → เข้ายอด `{amount, balance}` |
+| GET | `/api/admin/coupons` | คูปองล่าสุด 200 ใบ `[{id, code, amount, maxUses, usedCount, expiresAt, active, note}]` |
+| POST | `/api/admin/coupons` | `{amount, count?, maxUses?, expiresAt?, note?}` → `201` คูปองที่สร้าง (มีรหัสเต็ม) |
+| POST | `/api/admin/coupons/:id/active` | `{active}` เปิด/ปิดคูปอง |
+| GET | `/api/admin/wallets?q=` | `{total, wallets: [{userId, email, balance, updatedAt}]}` · `q` = ค้นจากอีเมล (รวมบัญชีที่ยังไม่มียอด) |
+| GET | `/api/admin/wallets/:userId` | `{userId, email, balance, entries}` |
+| POST | `/api/admin/wallets/:userId/adjust` | `{amount, reason}` ปรับยอดเอง (บวก = เพิ่ม ลบ = หัก, ต้องมีเหตุผล, บันทึก audit) · หักเกินยอด → `409` |
 | POST | `/api/admin/orders/:id/retry` | สั่งเติมใหม่ผ่าน supplier (เฉพาะ `paid` / `processing` / `refund_needed`) |
 | GET / PUT | `/api/admin/games` | ดู/แก้แคตตาล็อกทั้งร้าน (ตรวจด้วย `validateGames` ก่อนบันทึก) |
 
@@ -292,6 +328,14 @@ curl -X POST http://localhost:3000/api/webhooks/payment \
   -H "x-payment-signature: $SIG" \
   -d "$BODY"
 ```
+
+### เงินเข้าบัญชีพร้อมเพย์ (เติมเงินเข้ากระเป๋า)
+
+ระบบแจ้งเงินเข้า (แอปอ่านแจ้งเตือนธนาคารบนมือถือร้าน หรือ payment gateway) ส่ง `POST /api/webhooks/bank-transfer` ลายเซ็นแบบเดียวกับด้านบน
+
+- Body: `{"amount": 100.37, "ref": "เลขอ้างอิงธุรกรรม", "paidAt": "2026-12-02T10:00:00Z"}` (`paidAt` ไม่ใส่ก็ได้)
+- ยอดตรงรายการพร้อมเพย์ที่รอโอน (หรือหมดเวลาไม่เกิน 24 ชม.) รายการเดียว → `200 {status: "credited"}` เข้ายอดลูกค้าทันที
+- `ref` เคยรับแล้ว → `200 {status: "duplicate"}` · ไม่ตรงรายการไหน / ตรงหลายรายการ → `202` + แจ้งเตือนแอดมิน (ไม่เข้ายอดใคร)
 
 ## เติมเกมอัตโนมัติ (supplier)
 
@@ -330,6 +374,7 @@ Idempotency-Key: {orderId}
   "slug": "mobile-legends", "name": "Mobile Legends", "category": "MOBA",
   "color": "#2F7FD1", "currency": "เพชร", "active": true,
   "initial": "M",                          // ไม่ใส่ = ตัวแรกของชื่อ
+  "cover": "img/games/mobile-legends.webp", // รูปปก 3:4 ใน public/img/games/ (webp/png/jpg/avif) ไม่ใส่ = ตัวอักษรบนสี color
   "fields": [                              // ช่องข้อมูลผู้เล่น เรียงตามที่แสดง (required ไม่ใส่ = true)
     { "name": "uid", "label": "User ID", "placeholder": "เช่น 123456789", "hint": "…",
       "pattern": "^[0-9]{5,12}$", "patternHint": "ใส่เฉพาะตัวเลข", "inputmode": "numeric" },
@@ -341,6 +386,8 @@ Idempotency-Key: {orderId}
   ]
 }
 ```
+
+รูปปกเกม: วางไฟล์ใน `public/img/games/` (แนะนำ 600×800 px แบบ webp) แล้วใส่ `cover` ให้ตรงชื่อไฟล์ — ใช้รูปที่ร้านมีสิทธิ์ใช้ เช่น ชุดรูปจาก supplier หรือ press kit ทางการของเกม · URL ภายนอกใช้ไม่ได้ (CSP `img-src 'self'`)
 
 แก้ได้ทั้งในหลังบ้าน (แท็บ "เกมและราคา") หรือแก้ไฟล์ตรง ๆ ระหว่างเซิร์ฟเวอร์รัน (ระบบเช็ค mtime) — กติกา: slug `a-z0-9-` 2–40 ตัวไม่ซ้ำ, ต้องมี fields และ packages อย่างน้อย 1, id แพ็กเกจห้ามซ้ำทั้งร้าน, ราคา > 0 ทศนิยมไม่เกิน 2 ตำแหน่ง
 
@@ -390,7 +437,8 @@ Railway build จาก `Dockerfile` ตาม `railway.json` (ได้ stage `
 
 ## ขั้นต่อไป (Roadmap)
 
-- [ ] ระบบสมาชิก + กระเป๋าเงิน (เติมเครดิตเก็บไว้)
+- [x] ระบบสมาชิก: สมัคร / เข้าสู่ระบบ / ลืมรหัสผ่าน / บัญชีของฉัน (`AUTH_SPEC.md`)
+- [ ] กระเป๋าเงินสมาชิก — ยอดเงิน, จ่ายออเดอร์ด้วยยอดเงิน, หลังบ้านปรับยอด/คืนเข้ายอดเงิน เสร็จแล้ว · ซองอั่งเปา TrueMoney เสร็จแล้ว · พร้อมเพย์ผ่าน payment gateway และบัตรเติมเงิน ยังไม่ทำ
 - [ ] ลูกค้าอัปโหลดสลิป + ตรวจสลิปอัตโนมัติ (ส่งผลเข้า webhook ชำระเงินที่มีอยู่)
 - [ ] เชื่อม payment gateway จริง (เช่น Omise / 2C2P / GB Prime Pay) เข้ากับ `/api/webhooks/payment`
 - [x] ย้ายฐานข้อมูลไป PostgreSQL + Docker Compose + nginx (`DOCKER_SETUP.md`)

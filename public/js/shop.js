@@ -6,15 +6,22 @@ let idemKey = null;          // ใช้ซ้ำเมื่อกดจ่า
 let nickname = null;         // ผลตรวจชื่อในเกม { nickname, mock }
 let rememberedUsed = false;  // กรอก UID ล่าสุดให้อัตโนมัติ
 let savedPlayers = new Map(); // ล็อกอินอยู่: UID ที่บันทึกในบัญชี (ใช้ก่อน localStorage)
+let walletBalance = null;     // ล็อกอินอยู่: ยอดเงินในบัญชี (บาท) · null = ไม่แสดงตัวเลือกจ่ายด้วยยอดเงิน
+let payWith = null;           // 'wallet' | 'qr'
+let payChosen = false;        // ลูกค้ากดเลือกเองแล้ว (ยังไม่เลือก = ระบบเลือกให้ตามยอดทุกครั้งที่เปลี่ยนแพ็ก)
 
 const fieldId = (f) => 'f-' + f.name;
 
 // ---------- ชิปเลือกเกม ----------
+// การ์ดเกม: รูปปก (games.json → cover) · ไม่มีรูปหรือโหลดไม่ได้ = ตัวอักษรบนสีของเกม
 function renderChips() {
-  $('#games').innerHTML = games.map((g) => `
+  $('#games').innerHTML = '<h2 class="games-title">เลือกเกม</h2><div class="game-row">' + games.map((g) => `
     <button type="button" class="chip" data-slug="${esc(g.slug)}" aria-pressed="${g.slug === (game && game.slug)}">
-      <span class="ini" style="--c:${esc(g.color)}" aria-hidden="true">${esc(g.initial)}</span>${esc(g.name)}
-    </button>`).join('');
+      <span class="cover" style="--c:${esc(g.color)}" aria-hidden="true"><b>${esc(g.initial)}</b>${
+        g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy" decoding="async">` : ''}</span>
+      <span class="gname">${esc(g.name)}</span>
+    </button>`).join('') + '</div>';
+  document.querySelectorAll('#games .cover img').forEach((img) => img.addEventListener('error', () => img.remove()));
   document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => selectGame(b.dataset.slug, true)));
 }
 
@@ -33,7 +40,7 @@ async function selectGame(slug, userAction) {
   document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.slug === slug));
   // มือถือ: เลื่อนแถวชิปให้เห็นเกมที่เลือก (เลื่อนเฉพาะแนวนอน ไม่เลื่อนทั้งหน้า)
   const chip = document.querySelector(`.chip[aria-pressed="true"]`);
-  const row = $('#games');
+  const row = $('#games .game-row');
   if (chip && row.scrollWidth > row.clientWidth) {
     const left = chip.offsetLeft - row.offsetLeft;
     if (left < row.scrollLeft || left + chip.offsetWidth > row.scrollLeft + row.clientWidth) {
@@ -73,6 +80,63 @@ function updateSelection() {
   renderPile($('#pile'), selected ? pileLevel(game.packages, selected.id) : 1, label);
   $('#summary').textContent = selected ? `${selected.name} · ${game.name}` : 'ยังไม่ได้เลือกแพ็กเกจ';
   $('#total').textContent = baht(selected ? selected.price : 0);
+  renderPayWith();
+}
+
+// ---------- วิธีจ่าย (สมาชิก): ยอดเงินในบัญชี หรือ QR พร้อมเพย์ ----------
+const walletEnough = () => walletBalance !== null && selected && walletBalance >= selected.price;
+const usingWallet = () => payWith === 'wallet' && walletEnough();
+
+function renderPayWith() {
+  const box = $('#paywith');
+  if (!box) return;
+  if (walletBalance === null || !selected) {
+    box.hidden = true;
+    return renderPayLabel();
+  }
+  const price = selected.price;
+  const enough = walletEnough();
+  if (!payChosen) payWith = enough ? 'wallet' : 'qr';
+  const walletNote = enough
+    ? `<small>คงเหลือ ${baht(walletBalance)} · หลังจ่ายเหลือ ${baht(Math.round((walletBalance - price) * 100) / 100)}</small>`
+    : `<small class="short">ยอดไม่พอ (เหลือ ${baht(walletBalance)} ขาดอีก ${baht(Math.round((price - walletBalance) * 100) / 100)})</small>`;
+  box.innerHTML = `
+    <legend>วิธีจ่าย</legend>
+    <label class="pay-opt ${enough ? '' : 'disabled'}">
+      <input type="radio" name="paywith" value="wallet" ${usingWallet() ? 'checked' : ''} ${enough ? '' : 'disabled'}>
+      <span class="po-text"><span>จ่ายด้วยยอดเงิน</span>${walletNote}</span>
+      ${enough ? '<span class="po-tag">ทันที</span>' : '<a class="btn-fill" href="wallet.html">เติมเงิน</a>'}
+    </label>
+    <label class="pay-opt">
+      <input type="radio" name="paywith" value="qr" ${usingWallet() ? '' : 'checked'}>
+      <span class="po-text"><span>สแกน QR พร้อมเพย์</span><small>โอนจากแอปธนาคาร แล้วกด "ฉันโอนเงินแล้ว"</small></span>
+    </label>`;
+  box.hidden = false;
+  box.querySelectorAll('input[name=paywith]').forEach((r) => r.addEventListener('change', () => {
+    payWith = r.value;
+    payChosen = true;
+    renderPayLabel();
+  }));
+  renderPayLabel();
+}
+
+// ปุ่มจ่ายบอกให้ชัดว่าจะตัดยอดเงิน (ปุ่มคอม: ข้อความ · ปุ่มกลมมือถือ: aria-label)
+function renderPayLabel() {
+  const label = usingWallet() ? `จ่าย ${baht(selected.price)} ด้วยยอดเงิน` : 'ไปชำระเงิน';
+  const desk = $('.co-pay [type=submit]');
+  if (desk && desk.firstChild && desk.firstChild.nodeType === Node.TEXT_NODE) desk.firstChild.textContent = label + ' ';
+  const round = $('.go-round');
+  if (round) round.setAttribute('aria-label', usingWallet() ? label : 'ไปหน้าชำระเงิน');
+}
+
+async function loadWallet() {
+  try {
+    walletBalance = (await api('/api/me/wallet')).balance;
+  } catch {
+    walletBalance = null; // ดึงยอดไม่ได้ → จ่ายด้วย QR แบบเดิม
+  }
+  siteHeader.setBalance(walletBalance);
+  renderPayWith();
 }
 
 // ---------- ช่องข้อมูลผู้เล่น ----------
@@ -199,12 +263,40 @@ async function doLookup() {
   }
 }
 
+// ---------- ต้องล็อกอินก่อนสั่งซื้อ ----------
+// เก็บสิ่งที่เลือกไว้ใน sessionStorage → ไปหน้าเข้าสู่ระบบ → กลับมาที่เกมเดิมแล้วเติมให้ (ไม่กดจ่ายแทน)
+const PENDING_KEY = 'koinz_pending_checkout';
+
+function goLogin(inputs) {
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ gameSlug: game.slug, packageId: selected.id, inputs }));
+  } catch { /* ไม่มี sessionStorage — กลับมาแล้วเลือกใหม่ */ }
+  location.href = loginHref('login.html', location.pathname + '?game=' + encodeURIComponent(game.slug));
+}
+
+function restorePending() {
+  let pending = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null');
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch { return; }
+  if (!pending || !game || pending.gameSlug !== game.slug) return;
+  if (game.packages.some((p) => p.id === pending.packageId)) selectPack(pending.packageId);
+  for (const f of game.fields) {
+    const v = pending.inputs && pending.inputs[f.name];
+    if (typeof v === 'string' && v) $('#' + fieldId(f)).value = v;
+  }
+  rememberedUsed = false;
+  renderHint();
+}
+
 $('#checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#co-err').textContent = '';
   if (!selected) return ($('#co-err').textContent = 'เลือกแพ็กเกจก่อน');
   const { inputs, error, field } = readInputs();
   if (error) return showFieldError(error, field);
+  if (!(await memberStatus())) return goLogin(inputs);
 
   idemKey = idemKey || uuid();
   const buttons = document.querySelectorAll('#checkout [type=submit]');
@@ -219,47 +311,32 @@ $('#checkout').addEventListener('submit', async (e) => {
       remember.set(game.slug, game.fields, inputs);
       myOrders.add({ id, token, gameName: game.name, packageName: selected.name, gameSlug: game.slug });
     }
+    // จ่ายด้วยยอดเงิน: ตัดยอดทันที แล้วไปหน้าสถานะ (ไม่ผ่าน = ออเดอร์ยังรอจ่าย กดใหม่ได้ออเดอร์เดิม เพราะใช้ idemKey เดิม)
+    if (usingWallet()) {
+      try {
+        await api(`/api/orders/${encodeURIComponent(id)}/pay-wallet`, { method: 'POST', body: {} });
+      } catch (payErr) {
+        if (payErr.status === 401) return goLogin(inputs);
+        await loadWallet();
+        $('#co-err').textContent = payErr.message;
+        buttons.forEach((b) => (b.disabled = false));
+        return;
+      }
+    }
     location.href = orderPageHref(id, owned ? '' : token);
   } catch (ex) {
+    if (ex.status === 401) return goLogin(inputs); // session หมดอายุระหว่างเลือก
     $('#co-err').textContent = ex.message;
     buttons.forEach((b) => (b.disabled = false));
   }
 });
 
-// ---------- ออเดอร์ของฉัน ----------
-// guest เห็นออเดอร์จากเครื่องนี้ · สมาชิกเห็นออเดอร์ในบัญชี
-function renderMine(list, empty) {
-  $('#mine-list').innerHTML = list.length
-    ? list.map((o) => `
-        <a href="${esc(orderPageHref(o.id, o.token))}">
-          <span>${esc(o.gameName)} · ${esc(o.packageName)}<small>${esc(o.id)}</small></span>${ICON.next}
-        </a>`).join('')
-    : `<p class="empty">${esc(empty)}</p>`;
-}
-
-async function showAccountOrders() {
-  try {
-    const list = await api('/api/me/orders');
-    myOrders.forget(list.map((o) => o.id)); // ที่เคยเก็บไว้ในเครื่อง
-    renderMine(list.slice(0, 20).map(({ id, gameName, packageName }) => ({ id, gameName, packageName })), 'ยังไม่มีออเดอร์ในบัญชีนี้');
-  } catch (e) {
-    renderMine([], e.message);
-  }
-}
-
 // ---------- เริ่ม ----------
 $('#arrow-d').outerHTML = ICON.arrow(18);
-// ลิงก์สมาชิกใน header + UID ที่บันทึกในบัญชี
+// ยอดเงิน + UID ที่บันทึกในบัญชี · รายการออเดอร์อยู่ในหน้าบัญชี (account.html#orders)
 const memberReady = memberStatus().then(async (member) => {
-  const link = $('#member-link');
-  if (!member) {
-    link.href = loginHref();
-    renderMine(myOrders.list(), 'ยังไม่มีออเดอร์จากเครื่องนี้');
-    return;
-  }
-  showAccountOrders(); // ไม่ต้องรอ: หน้าเลือกเกมขึ้นได้ก่อน
-  link.textContent = 'บัญชีของฉัน';
-  link.href = 'account.html';
+  if (!member) return;
+  loadWallet();
   const list = await api('/api/me/players').catch(() => []);
   savedPlayers = new Map(list.map((p) => [p.gameSlug, p]));
 });
@@ -268,10 +345,6 @@ Promise.all([api('/api/games'), shopConfig, memberReady])
   .then(([list, c]) => {
     cfg = c || {};
     games = list;
-    if (/^https?:\/\//.test(cfg.shopLineUrl || '')) {
-      $('#contact').href = cfg.shopLineUrl;
-      $('#contact').hidden = false;
-    }
     if (!games.length) {
       $('#games').innerHTML = '<p class="empty">ยังไม่มีเกมในร้าน เพิ่มได้ที่หลังบ้าน</p>';
       return;
@@ -280,6 +353,6 @@ Promise.all([api('/api/games'), shopConfig, memberReady])
     const slug = games.some((g) => g.slug === want) ? want : games[0].slug;
     game = { slug };
     renderChips();
-    return selectGame(slug, false);
+    return selectGame(slug, false).then(restorePending);
   })
   .catch((e) => ($('#games').innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`));

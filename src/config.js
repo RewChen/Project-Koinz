@@ -46,7 +46,7 @@ const config = {
   databaseUrl: str(env.DATABASE_URL),
 
   // ออเดอร์
-  orderTtlMinutes: num(env.ORDER_TTL_MINUTES, 15),
+  orderTtlMinutes: num(env.ORDER_TTL_MINUTES, 5),
   shopLineUrl: httpsUrl(env.SHOP_LINE_URL),
 
   // ข้อมูลร้าน (หน้าเกี่ยวกับร้าน / นโยบายคืนเงิน) — เป็นข้อมูลเปิดเผย ส่งออกใน /api/config ใต้ key shop
@@ -78,6 +78,14 @@ const config = {
   // แจ้งเตือนแอดมิน (Discord / Slack webhook)
   adminAlertWebhook: str(env.ADMIN_ALERT_WEBHOOK),
 
+  // เติมเงินเข้ากระเป๋าด้วยซองอั่งเปา TrueMoney (API ไม่ทางการ — ปิดได้โดยเว้นเบอร์ว่าง)
+  trueMoneyGiftPhone: str(env.TRUEMONEY_GIFT_PHONE).replace(/[\s-]/g, ''),
+  // เติมเงินผ่านพร้อมเพย์ (บาท จำนวนเต็ม) — เปิดเมื่อร้านตั้ง PROMPTPAY_ID เอง
+  promptPayIdSet: !!str(env.PROMPTPAY_ID),
+  walletTopupMin: Math.floor(pos(env.WALLET_TOPUP_MIN, 1)),
+  walletTopupMax: Math.floor(pos(env.WALLET_TOPUP_MAX, 50000)),
+  trueMoneyGiftApiUrl: str(env.TRUEMONEY_GIFT_API_URL, 'https://gift.truemoney.com').replace(/\/+$/, ''),
+
   // ความปลอดภัย / deploy
   frontendOrigins: str(env.FRONTEND_ORIGIN)
     .split(',')
@@ -93,6 +101,16 @@ const config = {
   sessionSecret: str(env.SESSION_SECRET),
   termsVersion: str(env.TERMS_VERSION, '2026-11').slice(0, 40),
   lineLoginEnabled: bool(env.LINE_LOGIN_ENABLED), // เฟสถัดไป — ตอนนี้แค่ซ่อน/แสดงปุ่ม
+
+  // เข้าสู่ระบบด้วย Google / Facebook (OAuth) — เว้นว่าง = ไม่แสดงปุ่มนั้น
+  // callback: <PUBLIC_URL>/api/auth/oauth/google/callback และ /facebook/callback (ต้องลงทะเบียนในคอนโซลผู้ให้บริการ)
+  googleClientId: str(env.GOOGLE_CLIENT_ID),
+  googleClientSecret: str(env.GOOGLE_CLIENT_SECRET),
+  facebookAppId: str(env.FACEBOOK_APP_ID),
+  facebookAppSecret: str(env.FACEBOOK_APP_SECRET),
+  // ที่อยู่ระบบ OAuth (เปลี่ยนเฉพาะตอนเทส ชี้ไปเซิร์ฟเวอร์จำลอง)
+  googleOauthBaseUrl: str(env.GOOGLE_OAUTH_BASE_URL).replace(/\/+$/, ''),
+  facebookOauthBaseUrl: str(env.FACEBOOK_OAUTH_BASE_URL).replace(/\/+$/, ''),
 
   // อีเมล (ลืมรหัสผ่าน / แจ้งเตือนเปลี่ยนรหัส): resend | log | ว่าง = ปิด
   mailProvider: str(env.MAIL_PROVIDER).toLowerCase(),
@@ -118,6 +136,15 @@ config.isProduction = config.nodeEnv === 'production';
 config.lookupEnabled = !!config.lookupApiUrl || config.lookupMock;
 config.autoFulfill = !!(config.supplierApiUrl && config.supplierApiKey);
 config.webhookEnabled = !!config.paymentWebhookSecret;
+config.trueMoneyGiftEnabled = !!config.trueMoneyGiftPhone;
+// ช่องทางเติมเงินที่เปิดอยู่ (หน้าเว็บแสดงเฉพาะแท็บเหล่านี้)
+// พร้อมเพย์: QR ยอดรวมสตางค์ → ยืนยันด้วย webhook bank-transfer หรือแอดมินกดเอง · คูปอง: ร้านสร้างในหลังบ้าน (เปิดเสมอ)
+config.topupMethods = [config.trueMoneyGiftEnabled && 'truemoney', config.promptPayIdSet && 'promptpay', 'coupon'].filter(Boolean);
+// ปุ่มเข้าสู่ระบบด้วยบัญชีภายนอกที่เปิดอยู่ (ต้องมีทั้ง id และ secret)
+config.socialLogin = [
+  config.googleClientId && config.googleClientSecret && 'google',
+  config.facebookAppId && config.facebookAppSecret && 'facebook',
+].filter(Boolean);
 config.sessionSecretSet = !!config.sessionSecret;
 if (!config.sessionSecret) config.sessionSecret = crypto.randomBytes(32).toString('base64url');
 if (!config.publicUrl && config.railwayPublicDomain) config.publicUrl = `https://${config.railwayPublicDomain}`;
@@ -147,6 +174,21 @@ config.startupProblems = () => {
   }
   if (config.mailProvider && !['resend', 'log'].includes(config.mailProvider)) {
     problems.push(`MAIL_PROVIDER ต้องเป็น resend, log หรือเว้นว่าง (ตอนนี้: ${config.mailProvider})`);
+  }
+  if (config.trueMoneyGiftPhone && !/^0[0-9]{9}$/.test(config.trueMoneyGiftPhone)) {
+    problems.push('TRUEMONEY_GIFT_PHONE ต้องเป็นเบอร์มือถือ 10 หลักที่ผูก TrueMoney Wallet ของร้าน (ขึ้นต้นด้วย 0) หรือเว้นว่าง = ปิดช่องทางนี้');
+  }
+  if (!!config.googleClientId !== !!config.googleClientSecret) {
+    problems.push('เข้าสู่ระบบด้วย Google ต้องตั้งทั้ง GOOGLE_CLIENT_ID และ GOOGLE_CLIENT_SECRET (หรือเว้นว่างทั้งคู่)');
+  }
+  if (!!config.facebookAppId !== !!config.facebookAppSecret) {
+    problems.push('เข้าสู่ระบบด้วย Facebook ต้องตั้งทั้ง FACEBOOK_APP_ID และ FACEBOOK_APP_SECRET (หรือเว้นว่างทั้งคู่)');
+  }
+  if (config.socialLogin.length && !config.publicUrl) {
+    problems.push('เข้าสู่ระบบด้วย Google/Facebook ต้องตั้ง PUBLIC_URL (ใช้สร้างลิงก์ callback)');
+  }
+  if (config.walletTopupMin > config.walletTopupMax) {
+    problems.push('WALLET_TOPUP_MIN ต้องไม่มากกว่า WALLET_TOPUP_MAX');
   }
   if (config.mailProvider === 'resend' && !(config.resendApiKey && config.mailFrom)) {
     problems.push('MAIL_PROVIDER=resend ต้องตั้ง RESEND_API_KEY และ MAIL_FROM ด้วย');

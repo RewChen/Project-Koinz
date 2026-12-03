@@ -75,6 +75,28 @@
 
   // กล่อง error (role="alert" อยู่ในหน้าตั้งแต่แรก screen reader จึงอ่านทันทีที่ใส่ข้อความ)
   const errBox = () => '<div class="alert-box" id="err" role="alert"></div>';
+
+  // ---------- เข้าสู่ระบบด้วย Google / Facebook (แสดงเฉพาะที่ร้านตั้งค่า /api/config → socialLogin) ----------
+  const SOCIAL = { google: { label: 'Google', icon: () => ICON.google }, facebook: { label: 'Facebook', icon: () => ICON.facebook } };
+  const OAUTH_ERROR = {
+    cancelled: 'ยกเลิกการเข้าสู่ระบบแล้ว กดปุ่มอีกครั้งเมื่อพร้อม',
+    expired: 'หน้าเข้าสู่ระบบหมดเวลา กดปุ่ม Google หรือ Facebook อีกครั้ง',
+    no_email: 'บัญชีนี้ไม่ได้ให้อีเมลกับร้าน ใช้บัญชีอื่น หรือสมัครด้วยอีเมลแทน',
+    unverified: 'อีเมลของบัญชีนี้ยังไม่ได้ยืนยันกับผู้ให้บริการ ยืนยันอีเมลก่อน หรือสมัครด้วยอีเมลแทน',
+    provider: 'ติดต่อ Google/Facebook ไม่สำเร็จ ลองใหม่อีกครั้ง',
+  };
+  function socialHtml(mode) {
+    const list = (Array.isArray(cfg.socialLogin) ? cfg.socialLogin : []).filter((p) => SOCIAL[p]);
+    if (!list.length) return '';
+    const n = nextUrl();
+    const next = n.startsWith('/') ? n : '/' + n;
+    return `
+      <div class="or-line" role="separator"><span>${mode === 'login' ? 'หรือเข้าสู่ระบบด้วย' : 'หรือสมัครด้วย'}</span></div>
+      <div class="social-btns">
+        ${list.map((p) => `<a class="btn btn-social" href="${esc(apiUrl(`/api/auth/oauth/${p}/start`) + '?next=' + encodeURIComponent(next))}">${SOCIAL[p].icon()}${SOCIAL[p].label}</a>`).join('')}
+      </div>
+      <p class="social-note">เข้าสู่ระบบด้วย ${list.map((p) => SOCIAL[p].label).join(' / ')} ครั้งแรก = สร้างบัญชีให้อัตโนมัติ และถือว่ายอมรับ<a href="terms.html" target="_blank" rel="noopener">เงื่อนไขการใช้งาน</a>และ<a href="privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a></p>`;
+  }
   function showError(msg, field, { html = false } = {}) {
     const box = $('#err');
     if (html) box.innerHTML = msg; else box.textContent = msg;
@@ -212,9 +234,10 @@
         <div class="right-link">${forgot}</div>
         <button class="btn btn-red btn-lg" type="submit" id="go">เข้าสู่ระบบ</button>
       </form>
+      ${socialHtml('login')}
       <div class="auth-foot">
         <p class="m-only">ยังไม่มีบัญชี? <a class="strong-link" href="${esc(keepNext('signup.html'))}">สมัครสมาชิก</a></p>
-        <a class="quiet-link" href="./">สั่งซื้อโดยไม่ต้องสมัครก็ได้</a>
+        <a class="quiet-link" href="./">กลับไปหน้าร้าน</a>
       </div>`;
   }
 
@@ -242,9 +265,10 @@
         </label>
         <button class="btn btn-red btn-lg push" type="submit" id="go" aria-disabled="true">สมัครสมาชิก</button>
       </form>
+      ${socialHtml('signup')}
       <div class="auth-foot">
         <p class="m-only">มีบัญชีแล้ว? <a class="strong-link" href="${esc(keepNext('login.html'))}">เข้าสู่ระบบ</a></p>
-        <a class="quiet-link d-only" href="./">สั่งซื้อโดยไม่ต้องสมัครก็ได้</a>
+        <a class="quiet-link d-only" href="./">กลับไปหน้าร้าน</a>
       </div>`;
   }
 
@@ -507,6 +531,9 @@
     if (PAGE === 'login' || PAGE === 'signup') {
       shell({ href: PAGE === 'login' ? './' : keepNext('login.html'), label: PAGE === 'login' ? 'กลับหน้าร้าน' : 'กลับไปหน้าเข้าสู่ระบบ' }, '');
       renderAuth(PAGE, false);
+      // กลับมาจาก Google/Facebook ไม่สำเร็จ (/api/auth/oauth/…/callback → ?oauth_error=)
+      const oauthErr = params.get('oauth_error');
+      if (oauthErr) showError(OAUTH_ERROR[oauthErr] || 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง');
     } else if (PAGE === 'forgot') {
       renderForgot();
     } else if (PAGE === 'reset') {

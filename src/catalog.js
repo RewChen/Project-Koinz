@@ -17,6 +17,9 @@ function findPackage(game, packageId) {
 
 const initialOf = (g) => g.initial || String(g.name || '?').trim().charAt(0).toUpperCase();
 
+// รูปปกเกม: ไฟล์ใน public/img/games/ เท่านั้น (CSP img-src 'self' · ใช้ได้ทั้งเว็บหลักและ GitHub Pages)
+const COVER_RE = /^img\/games\/[a-z0-9][a-z0-9._-]{0,80}\.(webp|png|jpe?g|avif)$/;
+
 function publicField(f) {
   const out = { name: f.name, label: f.label, required: f.required !== false };
   for (const k of ['placeholder', 'hint', 'pattern', 'patternHint', 'inputmode']) if (f[k]) out[k] = f[k];
@@ -31,6 +34,7 @@ function publicGame(g) {
     name: g.name,
     category: g.category || '',
     color: g.color || '',
+    cover: g.cover || '',
     currency: g.currency || '',
     initial: initialOf(g),
     fields: (g.fields || []).map(publicField),
@@ -99,6 +103,9 @@ function validateGames(games) {
     if (!isText(g.name)) return `${gName}: ต้องมีชื่อเกม (name)`;
     if (g.color !== undefined && g.color !== '' && !/^#[0-9A-Fa-f]{3,8}$/.test(g.color)) {
       return `${gName}: color ต้องเป็นรหัสสีแบบ #RRGGBB`;
+    }
+    if (g.cover !== undefined && g.cover !== '' && !COVER_RE.test(g.cover)) {
+      return `${gName}: cover ต้องเป็นไฟล์รูปใน img/games/ เช่น img/games/${g.slug}.webp (webp, png, jpg, avif)`;
     }
 
     if (!Array.isArray(g.fields) || g.fields.length < 1) return `${gName}: ต้องมีช่องข้อมูลผู้เล่น (fields) อย่างน้อย 1 ช่อง`;

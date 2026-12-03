@@ -193,6 +193,8 @@ function bindExpired(o) {
       if (!r.owned) myOrders.add({ id: r.id, token: r.token, gameName: o.gameName, packageName: o.packageName, gameSlug: o.gameSlug });
       location.href = orderPageHref(r.id, r.owned ? '' : r.token);
     } catch (e) {
+      // ต้องล็อกอินก่อนสั่งซื้อ (เปิดลิงก์ออเดอร์เก่าแบบ guest) → เข้าสู่ระบบแล้วกลับมาหน้านี้ กดได้อีกครั้ง
+      if (e.status === 401) return void (location.href = loginHref());
       btn.parentElement.querySelector('.err').textContent = `${e.message} — เลือกแพ็กเกจใหม่ได้ที่หน้าแรก`;
       btn.disabled = false;
     }
@@ -214,7 +216,7 @@ function statusSteps(o) {
   const s4 = done(['completed']);
   const rows = [
     { label: 'สร้างออเดอร์', time: o.createdAt, state: 'done' },
-    { label: 'แจ้งโอนแล้ว', time: (done(['paid_pending_review', 'paid']) || s2 || {}).at, state: s2 ? 'done' : 'todo' },
+    { label: o.paidWith === 'wallet' ? 'จ่ายด้วยยอดเงินแล้ว' : 'แจ้งโอนแล้ว', time: (done(['paid_pending_review', 'paid']) || s2 || {}).at, state: s2 ? 'done' : 'todo' },
     { label: 'ร้านกำลังเติม', time: (done(['processing']) || {}).at, state: s3 ? 'done' : 'todo' },
     { label: 'เติมสำเร็จ', time: s4 && s4.at, state: s4 ? 'done' : 'todo' },
   ];

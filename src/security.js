@@ -45,6 +45,8 @@ const limits = {
   memberLogin: rateLimit('member-login', 10),
   signup: rateLimit('signup', 5, HOUR),
   forgot: rateLimit('forgot', 10, HOUR),
+  // เติมเงินเข้ากระเป๋า (กันลองลิงก์ซอง/รหัสบัตรรัว ๆ)
+  topup: rateLimit('topup', 10, HOUR),
 };
 
 // CSP: สคริปต์มาจากไฟล์ของเว็บเท่านั้น (ไม่มี inline script) · style inline ยังใช้ได้ (สีเกม --c, ค่าจาก JS)
