@@ -18,7 +18,7 @@ function loadCommon() {
   });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'public', 'js', 'common.js'), 'utf8'), ctx);
   return (shop, els) => {
-    const KEYS = { '[data-shop-row]': 'shopRow', '[data-shop-field]': 'shopField', '[data-shop-href]': 'shopHref' };
+    const KEYS = { '[data-shop-row]': 'shopRow', '[data-shop-field]': 'shopField', '[data-shop-href]': 'shopHref', '[data-shop-tel]': 'shopTel' };
     ctx.__shop = shop;
     ctx.__root = { querySelectorAll: (sel) => els.filter((e) => KEYS[sel] in e.dataset) };
     vm.runInContext('fillShopInfo(__shop, __root)', ctx);
@@ -37,7 +37,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
     try {
       const { shop } = (await s.req('GET', '/api/config')).body;
       assert.deepEqual(shop, {
-        name: 'Koinz', lineId: '', lineUrl: '', facebookUrl: '', facebookName: '', hours: '', legalName: '', dbdId: '',
+        name: 'Koinz', lineId: '', lineUrl: '', facebookUrl: '', facebookName: '', phone: '', hours: '', legalName: '', dbdId: '',
         fulfillTargetMinutes: 15, refundHours: 24, stuckOrderHours: 1, termsVersion: '2026-11',
       });
     } finally {
@@ -52,6 +52,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       SHOP_FACEBOOK_URL: 'https://www.facebook.com/profile.php?id=61596943354373',
       SHOP_FACEBOOK_NAME: 'Koinz เติมเกม',
       SHOP_HOURS: '09:00–22:00 น.',
+      SHOP_PHONE: '081-234-5678',
       SHOP_LEGAL_NAME: 'ร้าน Koinz',
       SHOP_DBD_ID: '0123456789012',
       FULFILL_TARGET_MINUTES: '20',
@@ -67,6 +68,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
         lineUrl: 'https://line.me/ti/p/~deworldr',
         facebookUrl: 'https://www.facebook.com/profile.php?id=61596943354373',
         facebookName: 'Koinz เติมเกม',
+        phone: '081-234-5678',
         hours: '09:00–22:00 น.',
         legalName: 'ร้าน Koinz',
         dbdId: '0123456789012',
@@ -115,7 +117,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       ]);
       assert.deepEqual(Object.keys(r.body.shop).sort(), [
         'dbdId', 'facebookName', 'facebookUrl', 'fulfillTargetMinutes', 'hours', 'legalName', 'lineId', 'lineUrl',
-        'name', 'refundHours', 'stuckOrderHours', 'termsVersion',
+        'name', 'phone', 'refundHours', 'stuckOrderHours', 'termsVersion',
       ]);
       for (const [k, v] of Object.entries(secrets)) {
         assert.ok(!r.text.includes(v), `${k} หลุดใน /api/config`);
@@ -123,6 +125,39 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       assert.doesNotMatch(r.text, /secret|127\.0\.0\.1|postgres:\/\//i);
     } finally {
       await s.stop();
+    }
+  });
+});
+
+describe('SHOP_PHONE (ไม่บังคับ)', () => {
+  const phoneOf = async (value) => {
+    const s = await startServer({ SHOP_PHONE: value });
+    try {
+      return (await s.req('GET', '/api/config')).body.shop.phone;
+    } finally {
+      await s.stop();
+    }
+  };
+
+  test('เบอร์ไทย 9–10 หลัก (เว้นวรรค/ขีดได้) → ส่งออกตามที่ร้านพิมพ์', async () => {
+    for (const ok of ['081-234-5678', '02 123 4567', '0812345678']) assert.equal(await phoneOf(ok), ok);
+  });
+
+  test('ผิดรูปแบบ → ค่าว่าง (ไม่แสดง)', async () => {
+    for (const bad of ['javascript:alert(1)', '12345', '08123456789', '+66812345678', '08x-xxx-xxxx', '1812345678', '081.234.5678']) {
+      assert.equal(await phoneOf(bad), '', bad);
+    }
+  });
+
+  test('data-shop-tel → tel: เฉพาะตัวเลข · ค่าแปลกหรือว่าง → ไม่มีลิงก์', () => {
+    const fill = loadCommon();
+    const link = el({ shopTel: 'phone' }, { href: '' });
+    fill({ phone: '081-234-5678' }, [link]);
+    assert.equal(link.href, 'tel:0812345678');
+    for (const phone of ['', 'javascript:alert(1)', '123']) {
+      const bad = el({ shopTel: 'phone' }, { href: 'tel:0000000000' });
+      fill({ phone }, [bad]);
+      assert.equal(bad.href, undefined, phone);
     }
   });
 });

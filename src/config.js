@@ -27,6 +27,12 @@ const httpsUrl = (v) => {
 
 const DEFAULT_ADMIN_PASSWORD = 'admin1234';
 
+// เบอร์โทรร้าน: ตัวเลข เว้นวรรค ขีด เท่านั้น และตัดแล้วต้องเป็นเบอร์ไทย 9–10 หลัก — ผิดรูปแบบ = ไม่แสดง
+const thaiPhone = (v) => {
+  const s = str(v);
+  return /^[\d -]+$/.test(s) && /^0\d{8,9}$/.test(s.replace(/[ -]/g, '')) ? s : '';
+};
+
 const config = {
   port: num(env.PORT, 3000),
   nodeEnv: str(env.NODE_ENV, 'development'),
@@ -48,6 +54,7 @@ const config = {
   shopFacebookUrl: httpsUrl(env.SHOP_FACEBOOK_URL),
   shopFacebookName: str(env.SHOP_FACEBOOK_NAME).slice(0, 100),
   shopHours: str(env.SHOP_HOURS).slice(0, 100),
+  shopPhone: thaiPhone(env.SHOP_PHONE),
   shopLegalName: str(env.SHOP_LEGAL_NAME).slice(0, 150),
   shopDbdId: str(env.SHOP_DBD_ID).slice(0, 40),
   fulfillTargetMinutes: pos(env.FULFILL_TARGET_MINUTES, 15),

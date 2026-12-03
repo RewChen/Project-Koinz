@@ -86,7 +86,7 @@ const VIEWS = [
       return 'account.html';
     },
   },
-  { name: 'about', url: () => 'about.html', ready: '[data-shop-row="hours"]' },
+  { name: 'about', url: () => 'about.html', ready: 'main [data-shop-row="hours"]' },
   { name: 'refund', url: () => 'refund.html', ready: 'h1' },
   { name: 'terms', url: () => 'terms.html', ready: 'h1' },
   { name: 'privacy', url: () => 'privacy.html', ready: 'h1' },
@@ -233,7 +233,8 @@ test('5 สั่งซื้อด้วยคีย์บอร์ดอย่
 });
 
 // ---------- หน้าเกี่ยวกับร้าน ----------
-const row = (page, name) => page.locator(`[data-shop-row="${name}"]`);
+// เฉพาะเนื้อหาหน้า — footer ก็มีแถว LINE / Facebook / เวลาเหมือนกัน
+const row = (page, name) => page.locator(`main [data-shop-row="${name}"]`);
 
 test('5 about: แสดง LINE / Facebook / เวลาทำการจาก env', async ({ page }) => {
   await page.goto('about.html');

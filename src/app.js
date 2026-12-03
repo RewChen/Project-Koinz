@@ -70,6 +70,7 @@ function createApp() {
         facebookUrl: config.shopFacebookUrl,
         facebookName: config.shopFacebookName,
         hours: config.shopHours,
+        phone: config.shopPhone,
         legalName: config.shopLegalName,
         dbdId: config.shopDbdId,
         fulfillTargetMinutes: config.fulfillTargetMinutes,

@@ -194,9 +194,12 @@ test('2.6 คืนเงิน: แอดมินตั้งต้องค�
   await expect(heading(page, 'เติมเข้าเกมไม่สำเร็จ')).toBeVisible();
   await expect(page.getByText('รอร้านคืนเงิน')).toBeVisible();
   await expect(page.getByRole('link', { name: 'ติดต่อร้านทาง LINE' })).toBeVisible();
+  const policy = page.getByRole('link', { name: 'ดูนโยบายคืนเงิน', exact: true });
+  await expect(policy).toHaveAttribute('href', 'refund.html');
 
   await clickDanger(detail, 'คืนเงินแล้ว');
   await expect(heading(page, 'คืนเงินเรียบร้อยแล้ว')).toBeVisible({ timeout: 6000 }); // มาจาก SSE
+  await expect(policy).toHaveCount(0); // คืนแล้ว ไม่ต้องชี้ไปนโยบายอีก
 
   const log = await (await admin(request)).audit(order);
   expect(log.map((a) => [a.to, a.actor])).toEqual([

@@ -20,7 +20,7 @@ staging มีฐานข้อมูลของตัวเอง ไม่�
 ## 2. เพิ่มฐานข้อมูล
 
 1. ใน environment `staging` กด **+ Create** (หรือ **+ New**) → **Database → Add PostgreSQL**
-2. ตั้งชื่อ service เป็น `Postgres` (ต้องตรงกับ `${{Postgres.DATABASE_URL}}` ในข้อ 4)
+2. ตั้งชื่อ service เป็น `PostgresStaging` (ต้องตรงกับ `${{PostgresStaging.DATABASE_URL}}` ในข้อ 4) — ใช้ชื่อ `Postgres` ไม่ได้ เพราะ production ในโปรเจกต์เดียวกันใช้ชื่อนี้อยู่ และชื่อ service ซ้ำกันไม่ได้
 
 ## 3. เพิ่ม service ของแอป
 
@@ -36,7 +36,7 @@ service ของแอป (ใน `staging`) → **Variables → Raw Editor** �
 ```
 NODE_ENV=production
 ADMIN_PASSWORD=<รหัสหลังบ้านของ staging — ยาว ≥12 ตัว และห้ามซ้ำกับ production>
-DATABASE_URL=${{Postgres.DATABASE_URL}}
+DATABASE_URL=${{PostgresStaging.DATABASE_URL}}
 TRUST_PROXY=1
 
 SHOP_NAME=Koinz (ทดสอบ)
