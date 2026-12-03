@@ -8,6 +8,7 @@ const catalog = require('./catalog');
 const orders = require('./orders');
 const adapters = require('./adapters');
 const security = require('./security');
+const { cloudflareClientIp } = require('./client-ip');
 const jobs = require('./jobs');
 const repo = require('./repo');
 const wallet = require('./wallet');
@@ -41,6 +42,7 @@ function createApp() {
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
+  if (config.trustCloudflare) app.use(cloudflareClientIp);
   app.use(security.securityHeaders);
   app.use('/api', security.cors);
   // เก็บ raw body ไว้ตรวจลายเซ็น webhook

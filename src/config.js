@@ -92,6 +92,8 @@ const config = {
     .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean),
   trustProxy: parseTrustProxy(str(env.TRUST_PROXY)),
+  // 1 = มี Cloudflare คั่นหน้า: เชื่อ CF-Connecting-IP เมื่อคนที่ต่อเข้ามาเป็น IP ของ Cloudflare (src/client-ip.js)
+  trustCloudflare: bool(env.TRUST_CLOUDFLARE),
   rateLimitOff: bool(env.RATE_LIMIT_OFF),
   // ข้อความแถบเหลืองบนสุดของทุกหน้า (ใช้ใน staging) เว้นว่าง = ไม่แสดง
   siteBanner: str(env.SITE_BANNER).slice(0, 200),
