@@ -210,6 +210,7 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `WALLET_TOPUP_MAX` | `50000` | เติมเงินผ่านพร้อมเพย์สูงสุดต่อครั้ง (บาทเต็ม) |
 | `FRONTEND_ORIGIN` | – | โดเมนหน้าร้านที่อยู่คนละที่กับ API (CORS) คั่นหลายอันด้วย `,` เช่น `https://rewchen.github.io` |
 | `TRUST_PROXY` | – | ตั้งเมื่ออยู่หลัง nginx/proxy เช่น `1` หรือ `loopback` (ให้ rate limit เห็น IP จริง) |
+| `TRUST_CLOUDFLARE` | `0` | `1` = มี Cloudflare คั่นหน้าเว็บ: ใช้ IP ลูกค้าจาก `CF-Connecting-IP` เฉพาะคำขอที่มาจาก IP ของ Cloudflare จริง (ใช้คู่กับ `TRUST_PROXY`) ดู [`docs/cloudflare.md`](docs/cloudflare.md) |
 | `RATE_LIMIT_OFF` | `0` | `1` = ปิด rate limit (ใช้ตอนเทสเท่านั้น) |
 | `SESSION_SECRET` | – (สุ่มทุกครั้งที่ start) | ใช้ทำ HMAC ของ IP ใน session สมาชิก — production ต้องตั้งเอง ยาว ≥ 32 ตัว ไม่งั้นไม่ยอมเริ่ม |
 | `TERMS_VERSION` | `2026-11` | เวอร์ชันเงื่อนไขการใช้งานที่บันทึกตอนสมาชิกสมัคร (เปลี่ยนเมื่อแก้เงื่อนไข) |
@@ -406,6 +407,7 @@ Railway build จาก `Dockerfile` ตาม `railway.json` (ได้ stage `
 ข้อควรรู้:
 - **ใช้ 1 instance** (`numReplicas: 1`) และห้ามเปิด Serverless/sleep — session แอดมินกับ rate limit อยู่ในหน่วยความจำ และตัวกวาดออเดอร์หมดอายุ/คิวเติมเกมต้องรันตลอด
 - **webhook ชำระเงิน** ให้ผู้ให้บริการยิงมาที่ `https://<โดเมน>/api/webhooks/payment`
+- **โดเมนของร้านผ่าน Cloudflare:** ทำตาม [`docs/cloudflare.md`](docs/cloudflare.md) (SSL แบบ Full (strict), `TRUST_CLOUDFLARE=1`, ให้ webhook ข้ามการกันบอท)
 - **backup:** เปิด Backups ใน service Postgres ของ Railway หรือสำรองเองด้วย `pg_dump "$DATABASE_PUBLIC_URL" > koinz.sql` (เปิด TCP Proxy ของ Postgres เพื่อให้มี `DATABASE_PUBLIC_URL`)
 - **GitHub Pages:** ถ้าใช้ Railway เป็นหน้าร้านแล้ว ปิด Pages ได้ (Settings → Pages) หรือถ้าจะใช้ต่อ ให้ตั้ง repository variable `KOINZ_API_URL=https://<โดเมน Railway>` และตั้ง `FRONTEND_ORIGIN=https://rewchen.github.io` ใน Railway
 
