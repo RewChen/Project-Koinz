@@ -16,7 +16,6 @@
     ['about', 'เกี่ยวกับร้าน'],
   ].map(([key, label]) => `<a href="${key}.html"${card.dataset.doc === key ? ' aria-current="page"' : ''}>${label}</a>`).join(''));
   chips.setAttribute('aria-label', 'เอกสารของร้าน');
-  document.querySelector('header.top').appendChild(chips);
 
   // ---------- สารบัญ ----------
   const heads = [...card.querySelectorAll('h2[id]')];
@@ -28,6 +27,11 @@
     <div class="doc-ask">มีคำถาม? <a href="${card.dataset.doc === 'about' ? '#contact' : 'about.html'}">ติดต่อร้าน</a></div>`);
   side.setAttribute('aria-label', 'สารบัญ');
   layout.append(side, card);
+
+  // ชิปอยู่ในหัวแบบเก่า (header.top) ถ้ามี · หน้าที่ใช้หัวใหม่ (site-top วาดโดย common.js) วางไว้เหนือเนื้อหา
+  const top = document.querySelector('header.top');
+  if (top) top.appendChild(chips);
+  else layout.before(chips);
 
   // มือถือ: สารบัญพับได้ใต้หัวข้อ (เฉพาะหน้าที่ขอ — about / refund มือถือคงตามบอร์ดของตัวเอง)
   if (card.hasAttribute('data-toc-mobile')) {

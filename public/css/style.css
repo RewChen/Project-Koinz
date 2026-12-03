@@ -897,6 +897,8 @@ svg { flex: none; }
     border-radius: 999px; background: var(--card); color: var(--ink); font-size: 14px; text-decoration: none;
   }
   .doc-chips a[aria-current="page"] { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+  .wrap > .doc-chips { padding-top: 28px; }
+  .wrap > .doc-chips + .doc-layout { padding-top: 24px; }
 
   .doc-layout { display: flex; align-items: flex-start; gap: 48px; padding-top: 32px; }
   .doc-aside { flex: 0 1 240px; min-width: 0; position: sticky; top: 24px; }
