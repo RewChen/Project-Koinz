@@ -333,6 +333,18 @@ svg { flex: none; }
 .chip[aria-pressed="true"] .cover::after { border-color: var(--ink); outline: 2px solid var(--card); outline-offset: -5px; }
 .gname { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .chip[aria-pressed="true"] .gname { color: var(--ink); }
+/* เกมที่จะเปิดเร็ว ๆ นี้: ชิปสีจาง กดไม่ได้ (aria-disabled) */
+.soon-title { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.chip.soon { cursor: default; color: var(--muted); }
+.chip.soon .cover { background: var(--card); color: var(--muted); border: 1px dashed var(--ring); }
+.chip.soon .cover img { opacity: .35; filter: grayscale(1); }
+.chip.soon:hover .cover::after { border-color: transparent; }
+.soon-tag { font-size: 11px; font-weight: 500; }
+/* ลิงก์เก่าของเกมที่ปิดขาย */
+.game-closed {
+  margin-top: 16px; padding: 10px 16px; border-radius: 16px; border: 1px solid var(--banner-line);
+  background: var(--banner-bg); color: var(--banner-fg); font-size: 14px; font-weight: 600;
+}
 .ini {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: var(--c, var(--ink-2)); color: var(--on-dark); font-size: 13px; font-weight: 700;
@@ -580,6 +592,19 @@ svg { flex: none; }
   background: var(--paper); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical;
 }
 .panel .ok { color: var(--green); }
+/* หลังบ้าน: สวิตช์เปิด/ปิดขาย และ "เร็ว ๆ นี้" ต่อเกม (ใช้ .dr-switch ตัวเดียวกับเมนูธีม) */
+.game-flags { margin-bottom: 16px; }
+.gflags { list-style: none; padding: 0; margin-top: 10px; }
+.gflags li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.gf-name { flex: 1 1 180px; font-size: 14px; font-weight: 600; }
+.gf-name small { font-weight: 500; }
+.g-flag {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--ink); font: 500 14px/1.2 var(--font);
+}
+.g-flag:hover { background: var(--row-hi); }
+.g-flag[aria-checked="true"] .dr-switch { background: var(--ink); }
+.g-flag[aria-checked="true"] .dr-switch::after { left: 19px; background: var(--on-ink); }
 .login-card { max-width: 400px; margin: 48px auto; padding: 28px; border-radius: 28px; background: var(--card); display: flex; flex-direction: column; gap: 12px; }
 .login-card h1 { font-size: 22px; }
 .login-card label { font-size: 14px; font-weight: 600; }

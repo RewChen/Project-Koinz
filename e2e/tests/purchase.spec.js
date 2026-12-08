@@ -1,6 +1,6 @@
 // E2E_TEST_SPEC Phase 1 — เส้นทางหลัก: ลูกค้าและแอดมินกดเว็บจริงตั้งแต่ต้นจนจบ
 const crypto = require('node:crypto');
-const { test, expect, createOrder, newMember, openAdmin, signWebhook, mock } = require('../fixtures');
+const { test, expect, createOrder, newMember, openAdmin, signWebhook, mock, setGameFlags } = require('../fixtures');
 const { decodeQr, parseTlv, crc16 } = require('../qr');
 
 // สั่งซื้อต้องล็อกอิน → ออเดอร์อยู่ในบัญชี เปิดด้วย session ไม่มี token ในลิงก์
@@ -129,31 +129,42 @@ async function expectOrdered(page, shown) {
   await expect(visible(page, '.uid-big')).toHaveText(shown);
 }
 
-test('1.5 Mobile Legends: User ID + Zone ID', async ({ page }) => {
-  await newMember(page);
-  await openGame(page, 'mobile-legends');
-  const uid = page.getByRole('textbox', { name: 'User ID' });
-  const zone = page.getByRole('textbox', { name: 'Zone ID' });
-  await uid.fill('12ab');
-  await zone.fill('1234');
-  await expectFieldError(page, 'uid', 'ใส่เฉพาะตัวเลข');
-  await uid.fill('123456789');
-  await zone.fill('12');
-  await expectFieldError(page, 'zone', 'ใส่เฉพาะตัวเลข 3–6 หลัก');
-  await zone.fill('1234');
-  await expectOrdered(page, '123456789 (1234)');
-});
+// ร้านเปิดขายแค่ RoV + VALORANT: เคสช่องข้อมูลหลายแบบของ ML/Genshin เปิดสองเกมนี้เฉพาะช่วงเทส (workers: 1)
+test.describe('1.5 เกมที่ปิดขายอยู่ (เปิดเฉพาะช่วงเทส)', () => {
+  const GAMES = ['mobile-legends', 'genshin-impact'];
+  test.beforeAll(async ({ playwright }, info) => {
+    for (const slug of GAMES) await setGameFlags(playwright, info.project.use.baseURL, slug, { active: true });
+  });
+  test.afterAll(async ({ playwright }, info) => {
+    for (const slug of GAMES) await setGameFlags(playwright, info.project.use.baseURL, slug, { active: false });
+  });
 
-test('1.5 Genshin Impact: UID + เซิร์ฟเวอร์แบบเลือก', async ({ page }) => {
-  await newMember(page);
-  await openGame(page, 'genshin-impact');
-  const uid = page.getByRole('textbox', { name: 'UID' });
-  await uid.fill('123');
-  await expectFieldError(page, 'uid', 'UID ต้องเป็นตัวเลข 9–10 หลัก');
-  await uid.fill('800000001');
-  await expectFieldError(page, 'server', 'กรุณาเลือกเซิร์ฟเวอร์');
-  await page.getByRole('combobox', { name: 'เซิร์ฟเวอร์' }).selectOption('Asia');
-  await expectOrdered(page, '800000001 (Asia)');
+  test('1.5 Mobile Legends: User ID + Zone ID', async ({ page }) => {
+    await newMember(page);
+    await openGame(page, 'mobile-legends');
+    const uid = page.getByRole('textbox', { name: 'User ID' });
+    const zone = page.getByRole('textbox', { name: 'Zone ID' });
+    await uid.fill('12ab');
+    await zone.fill('1234');
+    await expectFieldError(page, 'uid', 'ใส่เฉพาะตัวเลข');
+    await uid.fill('123456789');
+    await zone.fill('12');
+    await expectFieldError(page, 'zone', 'ใส่เฉพาะตัวเลข 3–6 หลัก');
+    await zone.fill('1234');
+    await expectOrdered(page, '123456789 (1234)');
+  });
+
+  test('1.5 Genshin Impact: UID + เซิร์ฟเวอร์แบบเลือก', async ({ page }) => {
+    await newMember(page);
+    await openGame(page, 'genshin-impact');
+    const uid = page.getByRole('textbox', { name: 'UID' });
+    await uid.fill('123');
+    await expectFieldError(page, 'uid', 'UID ต้องเป็นตัวเลข 9–10 หลัก');
+    await uid.fill('800000001');
+    await expectFieldError(page, 'server', 'กรุณาเลือกเซิร์ฟเวอร์');
+    await page.getByRole('combobox', { name: 'เซิร์ฟเวอร์' }).selectOption('Asia');
+    await expectOrdered(page, '800000001 (Asia)');
+  });
 });
 
 test('1.5 VALORANT: Riot ID แบบ ชื่อ#แท็ก', async ({ page }) => {

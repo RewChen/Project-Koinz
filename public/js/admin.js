@@ -559,20 +559,62 @@ async function adjustWallet() {
 }
 
 // ---------- เกมและราคา ----------
+const flagSwitch = (g, flag, label, on) => `
+  <button type="button" class="g-flag" role="switch" aria-checked="${on}" data-slug="${esc(g.slug)}" data-flag="${flag}"
+    aria-label="${esc(g.name)}: ${label}"><span class="dr-switch" aria-hidden="true"></span><span>${label}</span></button>`;
+
+function renderGameFlags(list) {
+  $('#gflags').innerHTML = list.map((g) => `
+    <li><span class="gf-name">${esc(g.name)}${g.active === false ? ' <small class="muted">ปิดขาย</small>' : ''}</span>
+      ${flagSwitch(g, 'active', 'เปิดขาย', g.active !== false)}
+      ${flagSwitch(g, 'comingSoon', 'เร็ว ๆ นี้', g.comingSoon === true)}</li>`).join('');
+  document.querySelectorAll('.g-flag').forEach((b) => b.addEventListener('click', () => guarded(async () => {
+    const on = b.getAttribute('aria-checked') !== 'true';
+    const out = $('#gferr');
+    out.className = 'error';
+    out.textContent = '';
+    b.disabled = true;
+    try {
+      await api(`/api/admin/games/${encodeURIComponent(b.dataset.slug)}/flags`, {
+        method: 'POST', headers: auth(), body: { [b.dataset.flag]: on },
+      });
+    } catch (e) {
+      b.disabled = false;
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      out.textContent = e.message;
+      return;
+    }
+    await loadGames();
+    out.className = 'ok';
+    out.textContent = 'บันทึกแล้ว';
+  })));
+}
+
+async function loadGames() {
+  const list = await api('/api/admin/games', { headers: auth() });
+  gamesBySlug = Object.fromEntries(list.map((g) => [g.slug, g]));
+  $('#json').value = JSON.stringify(list, null, 2);
+  renderGameFlags(list);
+}
+
 async function showGames() {
   openId = null;
   $('#tab').innerHTML = `
+    <section class="panel game-flags">
+      <h2>เปิด/ปิดขาย</h2>
+      <p class="muted" style="font-size:13px">ปิดขาย = ลูกค้าไม่เห็นเกมและสั่งใหม่ไม่ได้ (ออเดอร์เก่ายังจัดการได้ตามเดิม) · เร็ว ๆ นี้ = เกมที่ปิดขายจะโชว์เป็นชิปสีจางที่หน้าแรก</p>
+      <ul class="gflags" id="gflags"></ul>
+      <p class="error" id="gferr" role="status"></p>
+    </section>
     <section class="panel">
       <h2>เกมและราคา</h2>
-      <p class="muted" style="font-size:13px">แก้เกม ช่องข้อมูลผู้เล่น (fields) แพ็กเกจ และราคาในรูปแบบ JSON แล้วกดบันทึก · ใส่ "active": false เพื่อซ่อนเกมหรือแพ็กเกจ · sku และ cost ลูกค้าไม่เห็น</p>
+      <p class="muted" style="font-size:13px">แก้เกม ช่องข้อมูลผู้เล่น (fields) แพ็กเกจ และราคาในรูปแบบ JSON แล้วกดบันทึก · ใส่ "active": false เพื่อซ่อนแพ็กเกจ (เปิด/ปิดทั้งเกมใช้สวิตช์ด้านบน) · sku และ cost ลูกค้าไม่เห็น</p>
       <label for="json" class="sr-only">ข้อมูลเกม (JSON)</label>
       <textarea id="json" spellcheck="false"></textarea>
       <p class="error" id="gerr" role="alert"></p>
       <button class="btn btn-red btn-sm" id="save" style="display:inline-flex">บันทึกเกมและราคา</button>
     </section>`;
-  await guarded(async () => {
-    $('#json').value = JSON.stringify(await api('/api/admin/games', { headers: auth() }), null, 2);
-  });
+  await guarded(loadGames);
   $('#save').addEventListener('click', () => guarded(async () => {
     const out = $('#gerr');
     out.className = 'error';
@@ -582,6 +624,7 @@ async function showGames() {
     try {
       await api('/api/admin/games', { method: 'PUT', headers: auth(), body: data });
       gamesBySlug = Object.fromEntries(data.map((g) => [g.slug, g]));
+      renderGameFlags(data);
       out.className = 'ok';
       out.textContent = 'บันทึกเกมและราคาแล้ว';
     } catch (e) {

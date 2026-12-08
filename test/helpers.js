@@ -78,7 +78,9 @@ async function createTestDatabase() {
   };
 }
 
-async function startServer(env = {}) {
+// games: 'all' (ค่าเริ่มต้น) = เปิดทุกเกมในแคตตาล็อก ให้เทสเดิมที่ใช้ ML/Genshin/Free Fire ใช้ได้ต่อ
+//        'seed' = ใช้ค่าตามจริงจาก docs/games.v2.json + migration (เปิดขายแค่ RoV กับ VALORANT)
+async function startServer(env = {}, { games = 'all' } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koinz-test-'));
   fs.copyFileSync(GAMES, path.join(dataDir, 'games.json'));
   const db = PG_ADMIN_URL ? await createTestDatabase() : null;
@@ -165,6 +167,13 @@ async function startServer(env = {}) {
     }
     pgRepo = pgRepo || require('../src/repo/pg').createPgRepo(db.url);
     await pgRepo.pool.query(sql, params);
+  }
+
+  if (games === 'all') {
+    await mutate('games', {
+      json: (list) => list.forEach((g) => { g.active = true; }),
+      sql: 'UPDATE games SET active = true',
+    });
   }
 
   const s = { base, req, readData, dumpAll, mutate, stop, dataDir, isPg: !!db, log: () => log };

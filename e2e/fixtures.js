@@ -146,4 +146,17 @@ const mock = {
   },
 };
 
-module.exports = { test, expect, inPage, newCredentials, newMember, sql, dbDump, adminLogin, openAdmin, createOrder, memberHeaders, signWebhook, readMailLink, mock };
+// เปิด/ปิดขายเกมผ่านสวิตช์หลังบ้าน (ร้านเปิดขายแค่ RoV + VALORANT — เคสที่ใช้เกมอื่นเปิดเฉพาะช่วงเทส)
+// ใช้ใน beforeAll/afterAll ได้: สร้าง request context ของตัวเอง
+async function setGameFlags(playwright, baseURL, slug, flags) {
+  const request = await playwright.request.newContext({ baseURL });
+  try {
+    const token = await adminLogin(request);
+    const res = await request.post(`/api/admin/games/${slug}/flags`, { data: flags, headers: { authorization: `Bearer ${token}` } });
+    return await json(res);
+  } finally {
+    await request.dispose();
+  }
+}
+
+module.exports = { test, expect, inPage, newCredentials, newMember, sql, dbDump, adminLogin, openAdmin, createOrder, memberHeaders, signWebhook, readMailLink, mock, setGameFlags };

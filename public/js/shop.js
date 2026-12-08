@@ -1,7 +1,7 @@
 // ย้ายมาจาก inline script ใน index.html (Content-Security-Policy: script-src 'self')
 const params = new URLSearchParams(location.search);
 const fullGames = new Map(); // slug -> เกมพร้อมแพ็กเกจและ fields
-let games = [], game = null, selected = null, cfg = {};
+let games = [], soonGames = [], game = null, selected = null, cfg = {};
 let idemKey = null;          // ใช้ซ้ำเมื่อกดจ่ายใหม่หลังเน็ตหลุด ล้างเมื่อแก้ข้อมูล
 let nickname = null;         // ผลตรวจชื่อในเกม { nickname, mock }
 let rememberedUsed = false;  // กรอก UID ล่าสุดให้อัตโนมัติ
@@ -14,15 +14,33 @@ const fieldId = (f) => 'f-' + f.name;
 
 // ---------- ชิปเลือกเกม ----------
 // การ์ดเกม: รูปปก (games.json → cover) · ไม่มีรูปหรือโหลดไม่ได้ = ตัวอักษรบนสีของเกม
+const coverHtml = (g) => `<span class="cover" style="--c:${esc(g.color)}" aria-hidden="true"><b>${esc(g.initial)}</b>${
+  g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
+
 function renderChips() {
   $('#games').innerHTML = '<h2 class="games-title">เลือกเกม</h2><div class="game-row">' + games.map((g) => `
     <button type="button" class="chip" data-slug="${esc(g.slug)}" aria-pressed="${g.slug === (game && game.slug)}">
-      <span class="cover" style="--c:${esc(g.color)}" aria-hidden="true"><b>${esc(g.initial)}</b>${
-        g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy" decoding="async">` : ''}</span>
+      ${coverHtml(g)}
       <span class="gname">${esc(g.name)}</span>
-    </button>`).join('') + '</div>';
+    </button>`).join('') + '</div>' + (soonGames.length ? `
+    <h3 class="soon-title">เร็ว ๆ นี้</h3>
+    <div class="game-row soon-row">${soonGames.map((g) => `
+      <button type="button" class="chip soon" aria-disabled="true">
+        ${coverHtml(g)}
+        <span class="gname">${esc(g.name)}</span>
+        <small class="soon-tag">เร็ว ๆ นี้</small>
+      </button>`).join('')}</div>` : '');
   document.querySelectorAll('#games .cover img').forEach((img) => img.addEventListener('error', () => img.remove()));
-  document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => selectGame(b.dataset.slug, true)));
+  document.querySelectorAll('.chip[data-slug]').forEach((b) => b.addEventListener('click', () => selectGame(b.dataset.slug, true)));
+}
+
+// ลิงก์เก่า ?game=<เกมที่ปิด/ไม่มี> → เปิดเกมหลักให้ พร้อมแถบบอก (ไม่ขึ้น error)
+function showClosedNotice() {
+  const note = document.createElement('p');
+  note.className = 'game-closed';
+  note.setAttribute('role', 'status');
+  note.textContent = 'เกมนี้ยังไม่เปิดให้บริการ เลือกเติมเกมที่เปิดอยู่ได้เลย';
+  $('#games').before(note);
 }
 
 async function selectGame(slug, userAction) {
@@ -37,7 +55,7 @@ async function selectGame(slug, userAction) {
   idemKey = null;
   nickname = null;
   if (userAction) history.replaceState(null, '', '?game=' + encodeURIComponent(slug) + location.hash);
-  document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.slug === slug));
+  document.querySelectorAll('.chip[data-slug]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.slug === slug));
   // มือถือ: เลื่อนแถวชิปให้เห็นเกมที่เลือก (เลื่อนเฉพาะแนวนอน ไม่เลื่อนทั้งหน้า)
   const chip = document.querySelector(`.chip[aria-pressed="true"]`);
   const row = $('#games .game-row');
@@ -341,16 +359,24 @@ const memberReady = memberStatus().then(async (member) => {
   savedPlayers = new Map(list.map((p) => [p.gameSlug, p]));
 });
 
-Promise.all([api('/api/games'), shopConfig, memberReady])
-  .then(([list, c]) => {
+Promise.all([api('/api/games'), shopConfig, memberReady, api('/api/games-coming-soon').catch(() => [])])
+  .then(([list, c, , soon]) => {
     cfg = c || {};
     games = list;
+    soonGames = Array.isArray(soon) ? soon : [];
     if (!games.length) {
       $('#games').innerHTML = '<p class="empty">ยังไม่มีเกมในร้าน เพิ่มได้ที่หลังบ้าน</p>';
       return;
     }
-    const want = params.get('game') || remember.lastGame();
-    const slug = games.some((g) => g.slug === want) ? want : games[0].slug;
+    const isOpen = (s) => games.some((g) => g.slug === s);
+    const fromLink = params.get('game');
+    const fallback = isOpen('rov') ? 'rov' : games[0].slug;
+    let slug = fromLink || remember.lastGame();
+    if (!isOpen(slug)) slug = fallback;
+    if (fromLink && !isOpen(fromLink)) {
+      showClosedNotice();
+      history.replaceState(null, '', '?game=' + encodeURIComponent(slug) + location.hash);
+    }
     game = { slug };
     renderChips();
     return selectGame(slug, false).then(restorePending);

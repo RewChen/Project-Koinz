@@ -11,6 +11,16 @@ async function findGame(slug, { includeInactive = false } = {}) {
   return (await getGames()).find((g) => g.slug === slug && (includeInactive || g.active !== false)) || null;
 }
 
+// เกมที่มีในร้านแต่ปิดขายอยู่ (ออเดอร์เก่ายังดูได้ แต่ลูกค้าเปิดหน้าเกม/สั่งใหม่ไม่ได้)
+const CLOSED_MESSAGE = 'เกมนี้ยังไม่เปิดให้บริการ';
+
+// → { game } (เปิดขาย) | { closed: true } (มีแต่ปิดขาย) | {} (ไม่มีเกมนี้)
+async function findOpenGame(slug) {
+  const game = await findGame(slug, { includeInactive: true });
+  if (!game) return {};
+  return game.active === false ? { closed: true } : { game };
+}
+
 function findPackage(game, packageId) {
   return (game.packages || []).find((p) => p.id === packageId && p.active !== false) || null;
 }
@@ -46,6 +56,11 @@ function publicGame(g) {
         return out;
       }),
   };
+}
+
+// ชิป "เร็ว ๆ นี้" ใต้รายการเกม: เกมที่ปิดขายและตั้ง comingSoon: true (ไม่มีแพ็กเกจ/ราคา)
+function comingSoonSummary(g) {
+  return { slug: g.slug, name: g.name, color: g.color || '', cover: g.cover || '', initial: initialOf(g) };
 }
 
 // สำหรับหน้ารวมเกม (ไม่ต้องมีแพ็กเกจทั้งหมด)
@@ -101,6 +116,9 @@ function validateGames(games) {
     if (slugs.has(g.slug)) return `${gName}: slug "${g.slug}" ซ้ำกับเกมอื่น`;
     slugs.add(g.slug);
     if (!isText(g.name)) return `${gName}: ต้องมีชื่อเกม (name)`;
+    for (const k of ['active', 'comingSoon']) {
+      if (g[k] !== undefined && typeof g[k] !== 'boolean') return `${gName}: ${k} ต้องเป็น true หรือ false`;
+    }
     if (g.color !== undefined && g.color !== '' && !/^#[0-9A-Fa-f]{3,8}$/.test(g.color)) {
       return `${gName}: color ต้องเป็นรหัสสีแบบ #RRGGBB`;
     }
@@ -157,7 +175,10 @@ module.exports = {
   getGames,
   saveGames,
   findGame,
+  findOpenGame,
+  CLOSED_MESSAGE,
   findPackage,
+  comingSoonSummary,
   publicGame,
   publicSummary,
   validateInputs,

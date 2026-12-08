@@ -52,9 +52,35 @@ function promptPayOpenSync(sinceIso) {
     t.method === 'promptpay' && (t.status === 'pending' || t.status === 'expired') && Date.parse(t.createdAt) >= since);
 }
 
+// เปลี่ยนข้อมูลครั้งเดียว คู่กับ db/migrations/*.sql ชื่อเดียวกัน · ที่ทำแล้วบันทึกใน data/migrations.json
+// (บันทึกแม้ยังไม่มี games.json — ไม่งั้นเกมที่แอดมินเปิดกลับเองจะถูกปิดซ้ำตอน restart)
+const LAUNCH_GAMES = ['rov', 'valorant'];
+const COMING_SOON = ['mobile-legends', 'free-fire', 'genshin-impact', 'delta-force'];
+const JSON_MIGRATIONS = [
+  ['008_launch_games', () => {
+    const games = store.read('games', null);
+    if (!games) return;
+    for (const g of games) {
+      g.active = LAUNCH_GAMES.includes(g.slug);
+      if (COMING_SOON.includes(g.slug)) g.comingSoon = true;
+    }
+    store.write('games', games);
+  }],
+];
+
 module.exports = {
   kind: 'json',
-  async init() {},
+  async init({ log = console.log } = {}) {
+    const done = new Set(store.read('migrations', []).map((m) => m.name));
+    for (const [name, run] of JSON_MIGRATIONS) {
+      if (done.has(name)) continue;
+      run();
+      store.update('migrations', [], (list) => {
+        list.push({ name, appliedAt: new Date().toISOString() });
+      });
+      log(`migrate: ${name} ✓`);
+    }
+  },
   async close() {},
 
   // ---------- เกม ----------
