@@ -12,7 +12,8 @@
     "e2e": "node e2e/run.js",
     "e2e:ui": "node e2e/run.js --ui",
     "db:migrate": "node db/migrate.js",
-    "db:import": "node db/import-json.js"
+    "db:import": "node db/import-json.js",
+    "supplier:smoke": "node scripts/supplier-smoke.js"
   },
   "engines": {
     "node": ">=18"

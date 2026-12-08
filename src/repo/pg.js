@@ -155,6 +155,7 @@ function rowToJob(j) {
   };
   if (j.finished_at) o.finishedAt = iso(j.finished_at);
   if (j.supplier_ref != null) o.supplierRef = j.supplier_ref;
+  o.meta = j.meta || {};
   return o;
 }
 
@@ -219,6 +220,7 @@ const JOB_COLUMNS = {
   result: 'result',
   supplierRef: 'supplier_ref',
   finishedAt: 'finished_at',
+  meta: 'meta',
 };
 
 const ORDER_SELECT = `
@@ -449,11 +451,12 @@ function createPgRepo(connectionString) {
     // ---------- คิวงาน ----------
     async enqueueJob(job) {
       const r = await pool.query(
-        `INSERT INTO jobs (id, type, order_id, attempts, run_at, last_error, done, result, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO jobs (id, type, order_id, attempts, run_at, last_error, done, result, created_at, meta)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (order_id) WHERE type = 'fulfill' AND NOT done DO NOTHING
          RETURNING *`,
-        [job.id, job.type, job.orderId, job.attempts, job.runAt, job.lastError, job.done, job.result, job.createdAt]
+        [job.id, job.type, job.orderId, job.attempts, job.runAt, job.lastError, job.done, job.result, job.createdAt,
+          JSON.stringify(job.meta || {})]
       );
       if (r.rows.length) return { job: rowToJob(r.rows[0]), created: true };
       const active = await pool.query('SELECT * FROM jobs WHERE order_id = $1 AND type = $2 AND NOT done LIMIT 1', [
@@ -478,7 +481,8 @@ function createPgRepo(connectionString) {
       return r.rows.map(rowToJob);
     },
     async updateJob(id, patch) {
-      const { sets, values } = setClause(patch, JOB_COLUMNS, 2);
+      const p = 'meta' in patch ? { ...patch, meta: JSON.stringify(patch.meta || {}) } : patch;
+      const { sets, values } = setClause(p, JOB_COLUMNS, 2);
       if (!sets.length) return null;
       const r = await pool.query(`UPDATE jobs SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, [id, ...values]);
       return r.rows[0] ? rowToJob(r.rows[0]) : null;

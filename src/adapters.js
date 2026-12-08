@@ -46,32 +46,10 @@ async function lookupNickname(game, inputs) {
   throw new AdapterError(404, 'ระบบตรวจชื่อในเกมยังไม่เปิดใช้งาน');
 }
 
-// สั่งเติมผ่าน supplier → { supplierRef } หรือ throw Error (ข้อความเก็บใน job.lastError)
-// ถือว่าสำเร็จเฉพาะเมื่อ supplier ตอบ 2xx และไม่ได้บอกว่ายังรอ/ล้มเหลว
+// สั่งเติมผ่าน supplier แบบ generic (ย้ายไป src/suppliers/generic.js — ผู้ให้บริการอื่นดู src/suppliers/)
 async function fulfillTopup(order, sku) {
-  let res;
-  try {
-    res = await fetch(`${config.supplierApiUrl}/topups`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${config.supplierApiKey}`,
-        'idempotency-key': order.id,
-      },
-      body: JSON.stringify({ sku, player: order.playerInputs, reference: order.id }),
-      signal: AbortSignal.timeout(20000),
-    });
-  } catch (e) {
-    throw new Error(`เชื่อมต่อ supplier ไม่ได้: ${e.name === 'TimeoutError' ? 'หมดเวลา 20 วินาที' : e.message}`);
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`supplier ตอบ HTTP ${res.status}${data && data.error ? `: ${data.error}` : ''}`);
-  const status = String((data && data.status) || 'success').toLowerCase();
-  if (!['success', 'succeeded', 'completed', 'ok'].includes(status)) {
-    throw new Error(`supplier ยังไม่ยืนยันการเติม (status: ${status})`);
-  }
-  const ref = data.reference || data.supplierRef || data.id || data.transactionId || null;
-  return { supplierRef: ref === null ? null : String(ref).slice(0, 100) };
+  const { supplierRef } = await require('./suppliers/generic').createOrder(order, { sku });
+  return { supplierRef };
 }
 
 // แจ้งเตือนแอดมิน (Discord ใช้ content, Slack ใช้ text) — ไม่ throw เด็ดขาด

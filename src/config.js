@@ -74,6 +74,21 @@ const config = {
   supplierApiKey: str(env.SUPPLIER_API_KEY),
   fulfillAttempts: Math.max(1, Math.floor(num(env.FULFILL_ATTEMPTS, 3))),
   fulfillRetryBaseSeconds: Math.max(0, num(env.FULFILL_RETRY_BASE_SECONDS, 3)),
+  // ผู้ให้บริการเติมเกม: generic (SUPPLIER_API_URL เดิม) | lapakgaming (docs/supplier-lapakgaming.md)
+  supplierProvider: str(env.SUPPLIER_PROVIDER, 'generic').toLowerCase(),
+  lapakBaseUrl: str(env.LAPAK_BASE_URL, 'https://dev.lapakgaming.com').replace(/\/+$/, ''),
+  lapakSecretKey: str(env.LAPAK_SECRET_KEY),
+  lapakCountryCode: str(env.LAPAK_COUNTRY_CODE, 'TH'),
+  // สุ่มยาว ใช้เป็น path ลับของ callback: /api/webhooks/supplier/lapakgaming/<token> · เว้นว่าง = ปิด callback (ใช้ตัวเช็คสถานะอย่างเดียว)
+  lapakCallbackToken: str(env.LAPAK_CALLBACK_TOKEN),
+  lapakLowBalanceAlert: num(env.LAPAK_LOW_BALANCE_ALERT, 500),
+  // proxy ขาออกที่มี IP คงที่ (ไม่บังคับ) เช่น http://user:pass@proxy.example:3128 — ใช้กับคำขอไป Lapakgaming เท่านั้น
+  lapakProxyUrl: str(env.LAPAK_PROXY_URL),
+  // เช็คสถานะออเดอร์ที่ supplier ยังรอ (วินาที คั่นด้วย ,) ค่าสุดท้ายใช้ซ้ำจนครบ 24 ชม.
+  lapakCheckSchedule: str(env.LAPAK_CHECK_SCHEDULE, '60,120,300,600')
+    .split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0),
+  // บริการบอก IP ขาออกของเซิร์ฟเวอร์ (หลังบ้าน → เอาไปกรอก whitelist)
+  outboundIpUrl: str(env.OUTBOUND_IP_URL, 'https://api.ipify.org?format=json'),
 
   // แจ้งเตือนแอดมิน (Discord / Slack webhook)
   adminAlertWebhook: str(env.ADMIN_ALERT_WEBHOOK),
@@ -136,7 +151,17 @@ function parseTrustProxy(v) {
 
 config.isProduction = config.nodeEnv === 'production';
 config.lookupEnabled = !!config.lookupApiUrl || config.lookupMock;
-config.autoFulfill = !!(config.supplierApiUrl && config.supplierApiKey);
+if (!config.lapakCheckSchedule.length) config.lapakCheckSchedule = [60, 120, 300, 600];
+config.lapakIsDev = (() => {
+  try {
+    return new URL(config.lapakBaseUrl).hostname === 'dev.lapakgaming.com';
+  } catch {
+    return false;
+  }
+})();
+config.autoFulfill = config.supplierProvider === 'lapakgaming'
+  ? !!(config.lapakBaseUrl && config.lapakSecretKey)
+  : !!(config.supplierApiUrl && config.supplierApiKey);
 config.webhookEnabled = !!config.paymentWebhookSecret;
 config.trueMoneyGiftEnabled = !!config.trueMoneyGiftPhone;
 // ช่องทางเติมเงินที่เปิดอยู่ (หน้าเว็บแสดงเฉพาะแท็บเหล่านี้)
@@ -188,6 +213,18 @@ config.startupProblems = () => {
   }
   if (config.socialLogin.length && !config.publicUrl) {
     problems.push('เข้าสู่ระบบด้วย Google/Facebook ต้องตั้ง PUBLIC_URL (ใช้สร้างลิงก์ callback)');
+  }
+  if (!['generic', 'lapakgaming'].includes(config.supplierProvider)) {
+    problems.push(`SUPPLIER_PROVIDER ต้องเป็น generic หรือ lapakgaming (ตอนนี้: ${config.supplierProvider})`);
+  }
+  if (config.supplierProvider === 'lapakgaming') {
+    if (!/^https?:\/\/[^/]+/.test(config.lapakBaseUrl)) problems.push('LAPAK_BASE_URL ต้องเป็น URL เช่น https://dev.lapakgaming.com');
+    if (config.lapakCallbackToken && config.lapakCallbackToken.length < 24) {
+      problems.push('LAPAK_CALLBACK_TOKEN ต้องยาวอย่างน้อย 24 ตัว (สุ่มด้วยคำสั่งเดียวกับ SESSION_SECRET) หรือเว้นว่าง = ปิด callback');
+    }
+    if (config.lapakProxyUrl && !/^https?:\/\/[^/]+/.test(config.lapakProxyUrl)) {
+      problems.push('LAPAK_PROXY_URL ต้องเป็น http://host:port (หรือ http://user:pass@host:port) หรือเว้นว่าง');
+    }
   }
   if (config.walletTopupMin > config.walletTopupMax) {
     problems.push('WALLET_TOPUP_MIN ต้องไม่มากกว่า WALLET_TOPUP_MAX');

@@ -78,6 +78,25 @@ services:
       - "127.0.0.1:${E2E_RATELIMIT_PORT:-3102}:3000"
     depends_on: *app-depends
 
+  # เติมผ่าน Lapakgaming จำลอง (mock-supplier /lapak) — เคส pending → callback → สำเร็จ
+  # LAPAK_CHECK_SCHEDULE ยาว: ให้ออเดอร์จบผ่าน callback เท่านั้น (เทสว่า callback ใช้ได้จริง)
+  app-lapak:
+    image: koinz-app:e2e
+    pull_policy: never
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://koinz:${E2E_DB_PASSWORD:?รันผ่าน npm run e2e}@db:5432/koinz_lapak
+      PUBLIC_URL: http://localhost:${E2E_LAPAK_PORT:-3103}
+      SUPPLIER_PROVIDER: lapakgaming
+      LAPAK_BASE_URL: http://mock-supplier:4000/lapak
+      LAPAK_SECRET_KEY: e2e-lapak-key
+      LAPAK_CALLBACK_TOKEN: ${E2E_LAPAK_CALLBACK_TOKEN:?รันผ่าน npm run e2e}
+      LAPAK_CHECK_SCHEDULE: "600"
+      OUTBOUND_IP_URL: http://mock-supplier:4000/ip
+    ports:
+      - "127.0.0.1:${E2E_LAPAK_PORT:-3103}:3000"
+    depends_on: *app-depends
+
   db:
     image: postgres:16-alpine
     environment:

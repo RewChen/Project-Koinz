@@ -78,4 +78,21 @@ describe('E2E mock supplier', () => {
     assert.equal((await post('/lookup', { game: 'rov', player: { uid: '000000000' } })).status, 404);
     assert.equal((await calls()).calls.filter((c) => c.path === '/lookup').length, 3);
   });
+  test('lapak: key ผิด → 401 · pending → เช็คยัง pending → complete → success · ไม่มี → TID_NOT_FOUND', async () => {
+    const key = { authorization: 'Bearer e2e-lapak-key' };
+    const get = async (path, headers = key) => (await fetch(base + path, { headers })).json();
+    let r = await post('/lapak/api/order', { partner_reference_id: 'KZL1' }, { authorization: 'Bearer nope' });
+    assert.equal(r.status, 401);
+    assert.equal(r.body.code, 'UNAUTHORIZED');
+    assert.equal((await post('/__lapak', { mode: 'pending' })).status, 200);
+    r = await post('/lapak/api/order', { partner_reference_id: 'KZL1', product_code: 'AOV_E2E_40' }, key);
+    assert.equal(r.body.code, 'SUCCESS');
+    assert.equal(r.body.data.status, 'pending');
+    assert.equal((await get('/lapak/api/order_status?partner_reference_id=KZL1')).data.status, 'pending');
+    assert.equal((await post('/__lapak/complete', { ref: 'KZL1' })).status, 200);
+    assert.equal((await get('/lapak/api/order_status?partner_reference_id=KZL1')).data.status, 'success');
+    assert.equal((await get('/lapak/api/order_status?partner_reference_id=NOPE')).code, 'TID_NOT_FOUND');
+    assert.equal((await get('/lapak/api/balance')).data.balance, 1000000);
+    assert.ok((await calls()).calls.some((c) => c.path === '/lapak/api/order' && c.body.partner_reference_id === 'KZL1'));
+  });
 });

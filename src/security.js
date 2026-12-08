@@ -47,6 +47,8 @@ const limits = {
   forgot: rateLimit('forgot', 10, HOUR),
   // เติมเงินเข้ากระเป๋า (กันลองลิงก์ซอง/รหัสบัตรรัว ๆ)
   topup: rateLimit('topup', 10, HOUR),
+  // callback จาก supplier (server-to-server) — ทำงานจริงแค่เช็คสถานะกับ API จึงให้พอสำหรับออเดอร์จำนวนมาก
+  supplierCallback: rateLimit('supplier-callback', 120),
 };
 
 // CSP: สคริปต์มาจากไฟล์ของเว็บเท่านั้น (ไม่มี inline script) · style inline ยังใช้ได้ (สีเกม --c, ค่าจาก JS)
