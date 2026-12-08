@@ -22,6 +22,7 @@ src/coupons.js       คูปองเติมเงิน (ร้านสร
 src/wallet.js        กระเป๋าเงินสมาชิก (สตางค์): credit/debit/adjust + payOrder/refundOrder (ผ่าน transition ตัด/คืนยอดใน tx เดียว) — ห้ามแก้ยอดตรง ๆ
 src/jobs.js          คิวเติมเกม data/jobs.json + retry, กวาดออเดอร์หมดอายุทุก 2 วิ
 src/adapters.js      lookupNickname, fulfillTopup, sendAlert
+src/suppliers/       ผู้ให้บริการเติมเกมตาม SUPPLIER_PROVIDER: generic.js (เดิม) · lapakgaming.js (createOrder/checkOrder/getBalance/listProducts, ตาราง error ไทย) · http.js (proxy ขาออก) — กันเติมซ้ำอยู่ใน jobs.js (เช็คสถานะก่อนสั่งทุกครั้ง) · ดู docs/supplier-lapakgaming.md
 src/security.js      rate limit (hit() ต่อ key), security headers + CSP/HSTS, CORS, sameOriginOnly (กัน CSRF), noStore
 src/auth/            สมาชิก: oauth.js (เข้าสู่ระบบด้วย Google/Facebook: state+PKCE ใน cookie koinz_oauth, ผูกบัญชีใน user_identities), password.js (scrypt + นโยบาย + data/common-passwords.txt), session.js (cookie koinz_sid, เก็บ sha256), members.js (สมัคร/ล็อกอิน/ล็อกบัญชี), routes.js (/api/auth/*, /api/me/*)
 src/app.js           createApp(): ทุก route

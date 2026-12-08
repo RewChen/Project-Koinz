@@ -4,7 +4,7 @@ const { assertSafeBaseUrl } = require('./guard');
 
 const baseURL = assertSafeBaseUrl(process.env.BASE_URL || 'http://localhost:3100');
 // ทุกปลายทางที่เทสยิงใส่ต้องผ่านตัวกันเดียวกัน
-for (const name of ['MOCK_URL', 'SHORT_TTL_URL', 'RATE_LIMIT_URL']) if (process.env[name]) assertSafeBaseUrl(process.env[name]);
+for (const name of ['MOCK_URL', 'SHORT_TTL_URL', 'RATE_LIMIT_URL', 'LAPAK_URL']) if (process.env[name]) assertSafeBaseUrl(process.env[name]);
 const chrome = devices['Desktop Chrome'];
 
 module.exports = defineConfig({

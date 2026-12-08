@@ -200,6 +200,15 @@ pending_payment ─แจ้งโอน─▶ paid_pending_review ─ยืน�
 | `SUPPLIER_API_KEY` | – | API key ของ supplier (ส่งเป็น `Authorization: Bearer`) |
 | `FULFILL_ATTEMPTS` | `3` | จำนวนครั้งที่ลองเติมก่อนเปลี่ยนเป็น `refund_needed` |
 | `FULFILL_RETRY_BASE_SECONDS` | `3` | เวลารอก่อนลองใหม่ครั้งแรก ครั้งต่อไปเป็น 2 เท่า (3, 6, 12…) |
+| `SUPPLIER_PROVIDER` | `generic` | ผู้ให้บริการเติมเกม: `generic` (ใช้ `SUPPLIER_API_URL`/`KEY`) หรือ `lapakgaming` (ใช้ `LAPAK_*`) — ดู `docs/supplier-lapakgaming.md` |
+| `LAPAK_BASE_URL` | `https://dev.lapakgaming.com` | API ของ Lapakgaming · ขึ้นจริงเปลี่ยนเป็น `https://www.lapakgaming.com` |
+| `LAPAK_SECRET_KEY` | – | ค่าลับ reseller (ส่งเป็น `Authorization: Bearer`) — ตั้งคู่กับ `SUPPLIER_PROVIDER=lapakgaming` = เปิดเติมอัตโนมัติ |
+| `LAPAK_COUNTRY_CODE` | `TH` | ประเทศของสินค้าที่ดึง/สั่ง |
+| `LAPAK_CALLBACK_TOKEN` | – | ส่วนลับใน path callback `/api/webhooks/supplier/lapakgaming/<token>` (≥ 24 ตัว) — เว้นว่าง = ปิด callback |
+| `LAPAK_LOW_BALANCE_ALERT` | `500` | ยอด deposit ต่ำกว่านี้ → แจ้งเตือนแอดมิน (เช็คทุก 15 นาที แจ้งไม่เกินชั่วโมงละครั้ง) |
+| `LAPAK_PROXY_URL` | – | proxy ขาออกที่มี IP คงที่ (ไม่บังคับ) สำหรับ whitelist IP |
+| `LAPAK_CHECK_SCHEDULE` | `60,120,300,600` | ระยะเช็คสถานะออเดอร์ที่ supplier ยังรอ (วินาที) ค่าสุดท้ายใช้ซ้ำจนครบ 24 ชม. |
+| `OUTBOUND_IP_URL` | `https://api.ipify.org?format=json` | บริการบอก IP ขาออก (หลังบ้านแสดง IP ที่ต้อง whitelist) |
 | `LOOKUP_API_URL` | – | API ตรวจชื่อในเกม — เว้นว่าง (และไม่เปิด mock) = ซ่อนปุ่มตรวจชื่อ |
 | `LOOKUP_API_KEY` | – | API key ของระบบตรวจชื่อ (ส่งเป็น `Authorization: Bearer`) |
 | `LOOKUP_MOCK` | `0` | `1` = ชื่อจำลอง "ผู้เล่นทดสอบ ####" สำหรับทดสอบเท่านั้น ห้ามเปิดบนร้านจริง |
@@ -356,6 +365,10 @@ Idempotency-Key: {orderId}
 - **ไม่มีทางเป็น `completed` ถ้า supplier ยังไม่ยืนยัน** ส่ง `Idempotency-Key` เดิมทุกครั้งเพื่อกันเติมซ้ำ
 - เซิร์ฟเวอร์ดับกลางคัน → เปิดใหม่แล้วทำงานที่ค้างต่อ
 - งานที่เสร็จเกิน 7 วันถูกลบทุกชั่วโมง
+
+### Lapakgaming (`SUPPLIER_PROVIDER=lapakgaming`)
+
+สั่งเติมแบบรอผล: สำเร็จ → `completed` · supplier ยังรอ → ออเดอร์อยู่ `processing` แล้วเช็คสถานะซ้ำ (+ รับ callback) · ล้มเหลวแน่ชัด → `refund_needed` · deposit ไม่พอ / key-IP ไม่ผ่าน → ค้าง `processing` ให้แอดมินแก้แล้วกด "ลองใหม่" · **เช็คสถานะกับ supplier ก่อนสั่งใหม่ทุกครั้ง (กันเติมซ้ำ)** — วิธีตั้งค่า จับคู่แพ็กเกจ ตาราง error และการสลับ dev → prod อยู่ใน [`docs/supplier-lapakgaming.md`](docs/supplier-lapakgaming.md)
 
 ## ตรวจชื่อในเกม
 

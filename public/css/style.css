@@ -603,6 +603,21 @@ svg { flex: none; }
   background: transparent; color: var(--ink); font: 500 14px/1.2 var(--font);
 }
 .g-flag:hover { background: var(--row-hi); }
+/* หลังบ้าน: supplier (Lapakgaming) — จับคู่สินค้า + คำเตือน */
+.gwarn { list-style: none; margin: 16px 0; padding: 14px 18px; border-radius: 20px; background: var(--card); border: 1px solid var(--red-ink); font-size: 14px; }
+.gwarn li + li { margin-top: 4px; }
+.sup-panel { margin-bottom: 16px; }
+.sup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 13px; }
+.sup-row select, .sup-table select {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 13px var(--font);
+}
+.sup-row .act, .sup-table .act { min-height: 44px; padding: 0 16px; font-size: 13px; }
+.sup-cb { overflow-wrap: anywhere; }
+.sup-table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+.sup-table th { padding: 8px; text-align: left; color: var(--muted); font-size: 12px; font-weight: 500; }
+.sup-table td { padding: 8px; border-top: 1px solid var(--line-soft); vertical-align: middle; }
+.sup-table .r { text-align: right; white-space: nowrap; }
+.sup-table td:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .g-flag[aria-checked="true"] .dr-switch { background: var(--ink); }
 .g-flag[aria-checked="true"] .dr-switch::after { left: 19px; background: var(--on-ink); }
 .login-card { max-width: 400px; margin: 48px auto; padding: 28px; border-radius: 28px; background: var(--card); display: flex; flex-direction: column; gap: 12px; }

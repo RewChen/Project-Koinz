@@ -23,6 +23,8 @@ function buildEnv(env, fileText) {
     E2E_MOCK_PORT: '4100',
     E2E_SHORTTTL_PORT: '3101',
     E2E_RATELIMIT_PORT: '3102',
+    E2E_LAPAK_PORT: '3103',
+    E2E_LAPAK_CALLBACK_TOKEN: random(),
     E2E_DB_PASSWORD: random(),
     E2E_SESSION_SECRET: random(),
     E2E_ADMIN_PASSWORD: random(),
@@ -34,6 +36,7 @@ function buildEnv(env, fileText) {
   out.MOCK_URL = `http://localhost:${out.E2E_MOCK_PORT}`;
   out.SHORT_TTL_URL = `http://localhost:${out.E2E_SHORTTTL_PORT}`; // แอปที่ QR หมดอายุใน 3 วินาที (เคส 2.1)
   out.RATE_LIMIT_URL = `http://localhost:${out.E2E_RATELIMIT_PORT}`; // แอปที่เปิด rate limit จริง (เคส 4.7)
+  out.LAPAK_URL = `http://localhost:${out.E2E_LAPAK_PORT}`; // แอปที่เติมผ่าน Lapakgaming จำลอง
   return out;
 }
 

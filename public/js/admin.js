@@ -13,6 +13,11 @@ const FILTERS = [['paid_pending_review', 'รอตรวจ'], ['paid', 'ยื
 let stats = {}, gamesBySlug = {}, current = new Map(), openId = null, refreshTimer;
 let filter = sessionStorage.getItem('koinz_filter') ?? 'paid_pending_review';
 
+const AUDIT_LABEL = {
+  create: 'สร้างออเดอร์', retry: 'สั่งเติมใหม่', supplier_create: 'ส่งคำสั่งเติมไป supplier',
+  supplier_check: 'เช็คสถานะกับ supplier', supplier_callback: 'supplier แจ้งผลกลับ (callback)',
+};
+let supplierInfo = null; // GET /api/admin/supplier
 const badge = (s) => `<span class="badge ${esc(s)}">${ST[s] || esc(s)}</span>`;
 
 function showLogin(msg = '') {
@@ -90,7 +95,9 @@ async function loadStats() {
     $('#modes').innerHTML =
       mode(`ยืนยันยอด: ${stats.webhookEnabled ? 'webhook' : 'ตรวจเอง'}`, stats.webhookEnabled) +
       mode(`เติมเกม: ${stats.autoFulfill ? 'อัตโนมัติ' : 'แอดมินเติม'}`, stats.autoFulfill) +
-      mode(`ตรวจชื่อ: ${stats.lookupEnabled ? 'เปิด' : 'ปิด'}`, stats.lookupEnabled);
+      mode(`ตรวจชื่อ: ${stats.lookupEnabled ? 'เปิด' : 'ปิด'}`, stats.lookupEnabled) +
+      '<span id="deposit"></span>';
+    loadDeposit();
     const tile = (f, label, value, sub, dot) => `
       <button type="button" class="tile" data-filter="${f}" aria-pressed="${filter === f}" style="--dot: var(${dot})">
         <span class="t-label">${label}</span><b>${value}</b><small>${sub}</small>
@@ -105,6 +112,20 @@ async function loadStats() {
       setFilter(b.dataset.filter);
     }));
   });
+}
+
+// ยอด deposit ที่ supplier (Lapakgaming) — เซิร์ฟเวอร์ cache 60 วินาที
+async function loadDeposit() {
+  try {
+    supplierInfo = await api('/api/admin/supplier', { headers: auth() });
+  } catch { return; }
+  const el = $('#deposit');
+  if (!el || !supplierInfo.balance) return;
+  const b = supplierInfo.balance;
+  const low = !b.error && b.amount < supplierInfo.lowBalanceAlert;
+  el.innerHTML = b.error
+    ? `<span class="mode" title="${esc(b.error)}">deposit: ดูยอดไม่ได้</span>`
+    : `<span class="mode ${low ? '' : 'on'}">deposit: ${esc(b.amount.toLocaleString('th-TH'))} ${esc(b.currency)}${low ? ' (ต่ำ)' : ''}</span>`;
 }
 
 // ---------- ออเดอร์ ----------
@@ -292,7 +313,7 @@ async function openDetail(id) {
       <ol class="log">
         ${audit.map((a) => `
           <li><span class="t">${clockTime(a.at)}</span>
-            <span class="x">${a.action === 'create' ? 'สร้างออเดอร์' : a.action === 'retry' ? 'สั่งเติมใหม่' : `${a.from ? `${esc(ST[a.from] || a.from)} → ` : ''}${esc(ST[a.to] || a.to || a.action)}`}
+            <span class="x">${AUDIT_LABEL[a.action] || `${a.from ? `${esc(ST[a.from] || a.from)} → ` : ''}${esc(ST[a.to] || a.to || a.action)}`}
               ${a.note ? `<small>${esc(a.note)}</small>` : ''}</span>
             <span class="by">${esc(ACTOR[a.actor] || a.actor)}</span></li>`).join('') || '<li>ยังไม่มีประวัติ</li>'}
       </ol>
@@ -595,11 +616,129 @@ async function loadGames() {
   gamesBySlug = Object.fromEntries(list.map((g) => [g.slug, g]));
   $('#json').value = JSON.stringify(list, null, 2);
   renderGameFlags(list);
+  renderWarnings(list);
+}
+
+// เตือน (สีแดง): แพ็กที่เปิดขายแต่ราคาขาย ≤ ราคาทุน · ใช้ Lapakgaming แต่แพ็กยังไม่จับคู่สินค้า (= แอดมินเติมเอง)
+function renderWarnings(list) {
+  const box = $('#gwarn');
+  if (!box) return;
+  const lapak = supplierInfo && supplierInfo.provider === 'lapakgaming';
+  const items = [];
+  for (const g of list.filter((x) => x.active !== false)) {
+    for (const p of (g.packages || []).filter((x) => x.active !== false)) {
+      if (typeof p.cost === 'number' && p.price <= p.cost) items.push(`${g.name} · ${p.name}: ราคาขาย ${baht(p.price)} ไม่มากกว่าราคาทุน ${baht(p.cost)}`);
+      if (lapak && !(p.supplier === 'lapakgaming' && p.sku)) items.push(`${g.name} · ${p.name}: ยังไม่ได้จับคู่สินค้า Lapakgaming (ออเดอร์จะรอแอดมินเติมเอง)`);
+    }
+  }
+  box.innerHTML = items.map((t) => `<li>${esc(t)}</li>`).join('');
+  box.hidden = !items.length;
+}
+
+function supplierPanelHtml() {
+  if (!supplierInfo || supplierInfo.provider !== 'lapakgaming') return '';
+  const i = supplierInfo;
+  const games = Object.values(gamesBySlug).filter((g) => g.active !== false);
+  return `
+    <section class="panel sup-panel">
+      <h2>สินค้าจาก supplier (Lapakgaming${i.isDev ? ' · dev' : ''})</h2>
+      <p class="muted" style="font-size:13px">${i.autoFulfill ? 'เติมอัตโนมัติเปิดอยู่' : 'ยังไม่ได้ตั้ง LAPAK_SECRET_KEY — เติมอัตโนมัติปิดอยู่'} · ประเทศ ${esc(i.countryCode || '-')}
+        ${i.callbackUrl ? `<br>callback URL (กรอกในโปรไฟล์ reseller): <code class="sup-cb">${esc(i.callbackUrl)}</code>` : '<br>ยังไม่ได้ตั้ง LAPAK_CALLBACK_TOKEN (ไม่มี callback ระบบเช็คสถานะเองอย่างเดียว)'}</p>
+      <div class="sup-row">
+        <button type="button" class="act" id="sup-ip">ดู IP ขาออก (สำหรับ whitelist)</button>
+        <span id="sup-ip-out" class="muted"></span>
+      </div>
+      <div class="sup-row">
+        <label for="sup-game" class="sr-only">เกม</label>
+        <select id="sup-game">${games.map((g) => `<option value="${esc(g.slug)}">${esc(g.name)}</option>`).join('')}</select>
+        <button type="button" class="act" id="sup-load" ${i.autoFulfill ? '' : 'disabled'}>ดึงรายการสินค้าจาก supplier</button>
+      </div>
+      <p class="error" id="sup-err" role="status"></p>
+      <div id="sup-list"></div>
+    </section>`;
+}
+
+function bindSupplierPanel() {
+  const ipBtn = $('#sup-ip');
+  if (!ipBtn) return;
+  ipBtn.addEventListener('click', () => guarded(async () => {
+    $('#sup-ip-out').textContent = 'กำลังดู…';
+    try {
+      const r = await api('/api/admin/outbound-ip?fresh=1', { headers: auth() });
+      $('#sup-ip-out').textContent = `${r.ip}${r.viaProxy ? ' (ผ่าน proxy)' : ''} — IP นี้เปลี่ยนได้ถ้าโฮสต์ย้ายเครื่อง ดู docs/supplier-lapakgaming.md`;
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      $('#sup-ip-out').textContent = e.message;
+    }
+  }));
+  $('#sup-load').addEventListener('click', () => guarded(loadSupplierProducts));
+}
+
+async function loadSupplierProducts() {
+  const slug = $('#sup-game').value;
+  const game = gamesBySlug[slug];
+  const err = $('#sup-err');
+  err.textContent = '';
+  $('#sup-list').innerHTML = '<p class="muted">กำลังดึงรายการ…</p>';
+  let r;
+  try {
+    r = await api(`/api/admin/supplier/products?game=${encodeURIComponent(slug)}`, { headers: auth() });
+  } catch (e) {
+    $('#sup-list').innerHTML = '';
+    if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+    err.textContent = e.message;
+    return;
+  }
+  if (!r.products.length) {
+    $('#sup-list').innerHTML = '';
+    err.textContent = `Lapakgaming ไม่มีสินค้า ${game.name} สำหรับประเทศ ${r.countryCode} — แพ็กของเกมนี้จะรอแอดมินเติมเองตามเดิม (ปิดแพ็กได้ที่ JSON ด้านล่าง ถ้าไม่ต้องการขาย)`;
+    return;
+  }
+  const opts = (game.packages || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${baht(p.price)})</option>`).join('');
+  const mappedTo = (code) => (game.packages || []).filter((p) => p.supplier === 'lapakgaming' && p.sku === code).map((p) => p.name).join(', ');
+  $('#sup-list').innerHTML = `
+    <table class="sup-table">
+      <thead><tr><th>code</th><th>ชื่อสินค้า</th><th class="r">ราคาทุน</th><th>จับคู่กับแพ็กของเรา</th></tr></thead>
+      <tbody>${r.products.map((p, i) => `
+        <tr><td><code>${esc(p.code)}</code>${p.active ? '' : ' <small class="error">ปิดอยู่</small>'}</td><td>${esc(p.name)}</td>
+          <td class="r">${esc(Number.isFinite(p.price) ? p.price.toLocaleString('th-TH') : '-')} ${esc(p.currency)}</td>
+          <td><label for="sup-pkg-${i}" class="sr-only">แพ็กของเราสำหรับ ${esc(p.code)}</label>
+            <select id="sup-pkg-${i}">${opts}</select>
+            <button type="button" class="act" data-map="${i}">จับคู่</button>
+            ${mappedTo(p.code) ? `<small class="muted">ตอนนี้: ${esc(mappedTo(p.code))}</small>` : ''}</td></tr>`).join('')}
+      </tbody>
+    </table>`;
+  document.querySelectorAll('[data-map]').forEach((b) => b.addEventListener('click', () => guarded(async () => {
+    const p = r.products[Number(b.dataset.map)];
+    const pkgId = $(`#sup-pkg-${b.dataset.map}`).value;
+    try {
+      await api(`/api/admin/games/${encodeURIComponent(slug)}/packages/${encodeURIComponent(pkgId)}/supplier`, {
+        method: 'POST', headers: auth(),
+        body: { code: p.code, price: p.price, currency: p.currency, groupProduct: p.groupProduct, countryCode: p.countryCode },
+      });
+    } catch (e) {
+      if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+      err.textContent = e.message;
+      return;
+    }
+    await loadGames();
+    flash(`จับคู่ ${gamesBySlug[slug].packages.find((x) => x.id === pkgId).name} กับ ${p.code} แล้ว`, true);
+    await loadSupplierProducts();
+  })));
 }
 
 async function showGames() {
   openId = null;
+  await guarded(async () => {
+    if (!supplierInfo) supplierInfo = await api('/api/admin/supplier', { headers: auth() });
+    if (!Object.keys(gamesBySlug).length) {
+      gamesBySlug = Object.fromEntries((await api('/api/admin/games', { headers: auth() })).map((g) => [g.slug, g]));
+    }
+  });
+  if (!$('#tab')) return;
   $('#tab').innerHTML = `
+    <ul class="gwarn error" id="gwarn" role="status" hidden></ul>
+    ${supplierPanelHtml()}
     <section class="panel game-flags">
       <h2>เปิด/ปิดขาย</h2>
       <p class="muted" style="font-size:13px">ปิดขาย = ลูกค้าไม่เห็นเกมและสั่งใหม่ไม่ได้ (ออเดอร์เก่ายังจัดการได้ตามเดิม) · เร็ว ๆ นี้ = เกมที่ปิดขายจะโชว์เป็นชิปสีจางที่หน้าแรก</p>
@@ -614,6 +753,7 @@ async function showGames() {
       <p class="error" id="gerr" role="alert"></p>
       <button class="btn btn-red btn-sm" id="save" style="display:inline-flex">บันทึกเกมและราคา</button>
     </section>`;
+  bindSupplierPanel();
   await guarded(loadGames);
   $('#save').addEventListener('click', () => guarded(async () => {
     const out = $('#gerr');
@@ -625,6 +765,7 @@ async function showGames() {
       await api('/api/admin/games', { method: 'PUT', headers: auth(), body: data });
       gamesBySlug = Object.fromEntries(data.map((g) => [g.slug, g]));
       renderGameFlags(data);
+      renderWarnings(data);
       out.className = 'ok';
       out.textContent = 'บันทึกเกมและราคาแล้ว';
     } catch (e) {

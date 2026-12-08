@@ -17,6 +17,7 @@ const coupons = require('./coupons');
 const authRoutes = require('./auth/routes');
 const session = require('./auth/session');
 const { promptPayPayload } = require('./promptpay');
+const suppliers = require('./suppliers');
 
 const fail = (res, code, error) => res.status(code).json({ error });
 const baht = (n) => '฿' + Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -339,6 +340,40 @@ function createApp() {
     res.status(r.status === 'credited' || r.status === 'duplicate' ? 200 : 202).json({ received: true, ...r });
   }));
 
+  // ---------- callback จาก supplier (Lapakgaming) ----------
+  // token ลับใน path (LAPAK_CALLBACK_TOKEN) ไม่ตรง → 404 · ไม่เชื่อ body: อ่านแค่ว่าเป็นออเดอร์ไหน แล้วเช็คสถานะจริงกับ API
+  // ตอบ 200 เสมอเมื่อ token ถูก (แม้ไม่รู้จักออเดอร์) ไม่ให้ supplier ยิงซ้ำไม่หยุด · ยิงซ้ำได้ ไม่เติมซ้ำ (ไม่สั่งเติมจากที่นี่)
+  app.post('/api/webhooks/supplier/lapakgaming/:token', security.limits.supplierCallback,
+    express.urlencoded({ extended: false, limit: '50kb' }), wrap(async (req, res) => {
+    const expected = config.supplierProvider === 'lapakgaming' ? config.lapakCallbackToken : '';
+    if (!expected || !safeEqual(req.params.token, expected)) return fail(res, 404, 'ไม่พบ API นี้');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const d = b.data && typeof b.data === 'object' && !Array.isArray(b.data) ? b.data : {};
+    const pick = (...keys) => {
+      for (const k of keys) {
+        const v = b[k] ?? d[k];
+        if (typeof v === 'string' || typeof v === 'number') return String(v).trim().slice(0, 100);
+      }
+      return '';
+    };
+    const ref = pick('partner_reference_id', 'partner_reference', 'reference_id');
+    const tid = pick('tid', 'transaction_id', 'trx_id');
+    let result = 'ignored';
+    if (ref || tid) {
+      try {
+        result = await jobs.confirmFromSupplier({ ref, tid });
+      } catch (e) {
+        console.error('callback supplier: เช็คสถานะไม่สำเร็จ:', e.message);
+        result = 'error';
+      }
+      const orderId = ref ? ref.replace(/-\d{1,2}$/, '') : '';
+      if (orderId && (await orders.find(orderId))) {
+        await orders.audit({ orderId, action: 'supplier_callback', actor: 'webhook', note: `${ref || tid} → ${result}` });
+      }
+    }
+    res.json({ received: true });
+  }));
+
   // ---------- สมาชิก (/api/auth/*, /api/me/*) ----------
   authRoutes.mount(app);
 
@@ -407,7 +442,11 @@ function createApp() {
 
   // สั่งเติมใหม่ผ่าน supplier
   app.post('/api/admin/orders/:id/retry', requireAdmin, wrap(async (req, res) => {
-    if (!config.autoFulfill) return fail(res, 400, 'ยังไม่ได้เปิดระบบเติมอัตโนมัติ (SUPPLIER_API_URL / SUPPLIER_API_KEY)');
+    if (!config.autoFulfill) {
+      return fail(res, 400, config.supplierProvider === 'lapakgaming'
+        ? 'ยังไม่ได้เปิดระบบเติมอัตโนมัติ (LAPAK_SECRET_KEY)'
+        : 'ยังไม่ได้เปิดระบบเติมอัตโนมัติ (SUPPLIER_API_URL / SUPPLIER_API_KEY)');
+    }
     const order = await orders.find(req.params.id);
     if (!order) return fail(res, 404, 'ไม่พบออเดอร์');
     if (!['paid', 'processing', 'refund_needed'].includes(order.status)) {
@@ -422,7 +461,8 @@ function createApp() {
     } catch (e) {
       return sendTransitionError(res, e);
     }
-    const { job } = await jobs.enqueueFulfill(order.id);
+    // supplier ที่เช็คสถานะได้: งานใหม่เช็คกับ supplier ก่อนสั่งเสมอ (กันเติมซ้ำ) — กดซ้ำระหว่างงานค้างได้งานเดิม
+    const { job } = await jobs.enqueueFulfill(order.id, { manual: true });
     await orders.audit({ orderId: order.id, action: 'retry', actor: 'admin', note: `งาน ${job.id}` });
     res.json({ ok: true, autoFulfillQueued: true, jobId: job.id });
   }));
@@ -542,6 +582,89 @@ function createApp() {
       return sendTransitionError(res, e);
     }
     res.json({ ok: true, balance: await wallet.balance(order.userId) });
+  }));
+
+  // ---------- supplier: สถานะ, ยอด deposit, IP ขาออก, จับคู่สินค้า ----------
+  app.get('/api/admin/supplier', requireAdmin, wrap(async (req, res) => {
+    const provider = suppliers.current();
+    const out = {
+      provider: provider.name,
+      autoFulfill: config.autoFulfill,
+      canCheck: !!provider.canCheck,
+      balance: null,
+    };
+    if (provider.name === 'lapakgaming') {
+      Object.assign(out, {
+        baseUrl: config.lapakBaseUrl,
+        isDev: config.lapakIsDev,
+        countryCode: config.lapakCountryCode,
+        callbackUrl: provider.callbackUrl(), // ไปกรอกในโปรไฟล์ reseller (มี token ลับ — แอดมินเท่านั้น)
+        lowBalanceAlert: config.lapakLowBalanceAlert,
+        proxy: !!config.lapakProxyUrl,
+      });
+      if (config.autoFulfill) {
+        const b = await suppliers.balance({ fresh: req.query.fresh === '1' });
+        out.balance = b.value ? { ...b.value, checkedAt: new Date(b.at).toISOString() } : { error: b.error };
+      }
+    }
+    res.json(out);
+  }));
+
+  // IP ขาออกปัจจุบัน → เอาไปกรอก whitelist ที่ Lapakgaming
+  app.get('/api/admin/outbound-ip', requireAdmin, wrap(async (req, res) => {
+    try {
+      res.json(await suppliers.outboundIp({ fresh: req.query.fresh === '1' }));
+    } catch (e) {
+      fail(res, 502, `ดู IP ขาออกไม่ได้: ${e.message}`);
+    }
+  }));
+
+  // รายการสินค้าของ supplier สำหรับเกมนี้ (กรองตามชื่อเกม + LAPAK_COUNTRY_CODE)
+  app.get('/api/admin/supplier/products', requireAdmin, wrap(async (req, res) => {
+    const provider = suppliers.current();
+    if (provider.name !== 'lapakgaming' || !config.autoFulfill) {
+      return fail(res, 400, 'ใช้ได้เมื่อตั้ง SUPPLIER_PROVIDER=lapakgaming และ LAPAK_SECRET_KEY');
+    }
+    const game = await catalog.findGame(text(req.query.game, 40), { includeInactive: true });
+    if (!game) return fail(res, 404, 'ไม่พบเกมนี้');
+    try {
+      res.json({ game: game.slug, countryCode: config.lapakCountryCode, products: await provider.listProducts({ game }) });
+    } catch (e) {
+      fail(res, 502, `ดึงรายการสินค้าไม่สำเร็จ: ${e.message}`);
+    }
+  }));
+
+  // จับคู่แพ็กเกจของเรากับสินค้า supplier: เก็บ code ใน sku + ราคาทุนจริง (บาท → อัปเดต cost ด้วย) · { clear: true } = ยกเลิกจับคู่
+  app.post('/api/admin/games/:slug/packages/:id/supplier', requireAdmin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const games = await catalog.getGames();
+    const game = games.find((g) => g.slug === req.params.slug);
+    const pkg = game && (game.packages || []).find((p) => p.id === req.params.id);
+    if (!pkg) return fail(res, 404, 'ไม่พบแพ็กเกจนี้');
+    const provider = suppliers.current().name;
+    let note;
+    if (b.clear === true) {
+      for (const k of ['supplier', 'supplierPrice', 'supplierCurrency', 'supplierGroup', 'supplierCountry']) delete pkg[k];
+      note = `${game.name} · ${pkg.name}: ยกเลิกจับคู่สินค้า`;
+    } else {
+      const code = text(b.code, 100);
+      const price = Number(b.price);
+      const currency = text(b.currency, 10).toUpperCase();
+      if (!/^[A-Za-z0-9_.:-]{1,100}$/.test(code)) return fail(res, 400, 'product code ไม่ถูกต้อง');
+      if (!Number.isFinite(price) || price < 0) return fail(res, 400, 'ราคาทุนต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป');
+      Object.assign(pkg, { sku: code, supplier: provider, supplierPrice: price, supplierCurrency: currency });
+      const group = text(b.groupProduct, 100);
+      const country = text(b.countryCode, 10);
+      if (group) pkg.supplierGroup = group; else delete pkg.supplierGroup;
+      if (country) pkg.supplierCountry = country; else delete pkg.supplierCountry;
+      if (currency === 'THB') pkg.cost = price;
+      note = `${game.name} · ${pkg.name} → ${code} (${price} ${currency || '?'})`;
+    }
+    const error = catalog.validateGames(games);
+    if (error) return fail(res, 400, error);
+    await catalog.saveGames(games);
+    await orders.audit({ action: 'package_supplier', actor: 'admin', note });
+    res.json(pkg);
   }));
 
   app.get('/api/admin/games', requireAdmin, wrap(async (req, res) => res.json(await catalog.getGames())));
