@@ -93,7 +93,7 @@ koinz/
 │   ├── audit.json         # ประวัติการเปลี่ยนแปลง 5,000 รายการล่าสุด (สร้างอัตโนมัติ)
 │   ├── users.json / sessions.json / password_resets.json / saved_players.json   # สมาชิก (สร้างอัตโนมัติ)
 │   └── common-passwords.txt   # รหัสยอดนิยมที่ห้ามใช้ (ใน git)
-├── docs/games.v2.json     # แคตตาล็อกตัวอย่าง 6 เกม
+├── docs/games.v2.json     # แคตตาล็อกตั้งต้น 6 เกม (เปิดขาย RoV + VALORANT, ที่เหลือ "เร็ว ๆ นี้")
 ├── public/                # Frontend (ขึ้น GitHub Pages ได้ ทุก path เป็นแบบ relative)
 │   ├── index.html         # หน้าแรก + เติมเกม (?game=<slug>): ชิปเกม, กองเหรียญ, แพ็กเกจ, ช่องผู้เล่นจาก fields, ออเดอร์ของฉัน
 │   ├── game.html          # redirect เก่า: game.html?slug=x → ./?game=x
@@ -389,6 +389,8 @@ Idempotency-Key: {orderId}
 ```
 
 รูปปกเกม: วางไฟล์ใน `public/img/games/` (แนะนำ 600×800 px แบบ webp) แล้วใส่ `cover` ให้ตรงชื่อไฟล์ — ใช้รูปที่ร้านมีสิทธิ์ใช้ เช่น ชุดรูปจาก supplier หรือ press kit ทางการของเกม · URL ภายนอกใช้ไม่ได้ (CSP `img-src 'self'`)
+
+เปิด/ปิดขายทั้งเกม: สวิตช์ในหลังบ้าน (แท็บ "เกมและราคา") ตั้ง `active` และ `comingSoon` ให้ (ลง audit) — `"active": false` = ลูกค้าไม่เห็นเกมและสั่งใหม่ไม่ได้ (ลิงก์เก่า `?game=` เปิด RoV พร้อมแถบแจ้ง, ออเดอร์เก่ายังดู/จัดการได้) · `"comingSoon": true` บนเกมที่ปิด = แสดงเป็นชิปสีจาง "เร็ว ๆ นี้" กดไม่ได้ ใต้รายการเกม · ตอนนี้เปิดขายแค่ RoV กับ VALORANT (migration `008_launch_games.sql`)
 
 แก้ได้ทั้งในหลังบ้าน (แท็บ "เกมและราคา") หรือแก้ไฟล์ตรง ๆ ระหว่างเซิร์ฟเวอร์รัน (ระบบเช็ค mtime) — กติกา: slug `a-z0-9-` 2–40 ตัวไม่ซ้ำ, ต้องมี fields และ packages อย่างน้อย 1, id แพ็กเกจห้ามซ้ำทั้งร้าน, ราคา > 0 ทศนิยมไม่เกิน 2 ตำแหน่ง
 

@@ -87,15 +87,22 @@ function createApp() {
     res.json((await catalog.getGames()).filter((g) => g.active !== false).map(catalog.publicSummary));
   }));
 
+  // เกมที่ปิดขายแต่ให้หน้าแรกโชว์เป็นชิป "เร็ว ๆ นี้" (กดไม่ได้)
+  app.get('/api/games-coming-soon', wrap(async (req, res) => {
+    res.json((await catalog.getGames()).filter((g) => g.active === false && g.comingSoon === true).map(catalog.comingSoonSummary));
+  }));
+
   app.get('/api/games/:slug', wrap(async (req, res) => {
-    const game = await catalog.findGame(req.params.slug);
+    const { game, closed } = await catalog.findOpenGame(req.params.slug);
+    if (closed) return fail(res, 404, catalog.CLOSED_MESSAGE);
     if (!game) return fail(res, 404, 'ไม่พบเกมนี้');
     res.json(catalog.publicGame(game));
   }));
 
   app.post('/api/player/lookup', security.limits.lookup, wrap(async (req, res) => {
     const { gameSlug, playerInputs } = req.body || {};
-    const game = await catalog.findGame(gameSlug);
+    const { game, closed } = await catalog.findOpenGame(gameSlug);
+    if (closed) return fail(res, 404, catalog.CLOSED_MESSAGE);
     if (!game) return fail(res, 400, 'ไม่พบเกมที่เลือก');
     const { inputs, error } = catalog.validateInputs(game, playerInputs);
     if (error) return fail(res, 400, error);
@@ -134,7 +141,8 @@ function createApp() {
       return res.status(200).json(createdOrder(req, existing));
     }
 
-    const game = await catalog.findGame(body.gameSlug);
+    const { game, closed } = await catalog.findOpenGame(body.gameSlug);
+    if (closed) return fail(res, 404, catalog.CLOSED_MESSAGE);
     if (!game) return fail(res, 400, 'ไม่พบเกมที่เลือก');
     const pkg = catalog.findPackage(game, body.packageId);
     if (!pkg) return fail(res, 400, 'กรุณาเลือกแพ็กเกจ');
@@ -544,6 +552,32 @@ function createApp() {
     await catalog.saveGames(req.body);
     await orders.audit({ action: 'games_update', actor: 'admin', note: `${req.body.length} เกม` });
     res.json({ ok: true });
+  }));
+
+  // สวิตช์ต่อเกม: เปิด/ปิดขาย และ "เร็ว ๆ นี้" (ไม่ต้องแก้ JSON เอง) · body { active?, comingSoon? } เป็น boolean
+  app.post('/api/admin/games/:slug/flags', requireAdmin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const flags = {};
+    for (const k of ['active', 'comingSoon']) {
+      if (b[k] === undefined) continue;
+      if (typeof b[k] !== 'boolean') return fail(res, 400, `${k} ต้องเป็น true หรือ false`);
+      flags[k] = b[k];
+    }
+    if (!Object.keys(flags).length) return fail(res, 400, 'ต้องส่ง active หรือ comingSoon');
+    const games = await catalog.getGames();
+    const game = games.find((g) => g.slug === req.params.slug);
+    if (!game) return fail(res, 404, 'ไม่พบเกมนี้');
+    const changes = [];
+    if ('active' in flags && (game.active !== false) !== flags.active) changes.push(flags.active ? 'เปิดขาย' : 'ปิดขาย');
+    if ('comingSoon' in flags && (game.comingSoon === true) !== flags.comingSoon) {
+      changes.push(flags.comingSoon ? 'แสดง "เร็ว ๆ นี้"' : 'ซ่อน "เร็ว ๆ นี้"');
+    }
+    Object.assign(game, flags);
+    if (changes.length) {
+      await catalog.saveGames(games);
+      await orders.audit({ action: 'game_flags', actor: 'admin', note: `${game.name} (${game.slug}): ${changes.join(', ')}` });
+    }
+    res.json({ slug: game.slug, active: game.active !== false, comingSoon: game.comingSoon === true });
   }));
 
   // ---------- error handler ----------

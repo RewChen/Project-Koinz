@@ -69,7 +69,8 @@
     "category": "MOBA",
     "color": "#2F7FD1",
     "currency": "เพชร",
-    "active": true,
+    "active": false,
+    "comingSoon": true,
     "fields": [
       {
         "name": "uid",
@@ -141,7 +142,8 @@
     "category": "RPG",
     "color": "#B8892E",
     "currency": "Genesis Crystals",
-    "active": true,
+    "active": false,
+    "comingSoon": true,
     "fields": [
       {
         "name": "uid",
@@ -215,7 +217,8 @@
     "category": "Action",
     "color": "#E07A1F",
     "currency": "เพชร",
-    "active": true,
+    "active": false,
+    "comingSoon": true,
     "fields": [
       {
         "name": "uid",
@@ -342,7 +345,8 @@
     "category": "FPS",
     "color": "#5E8C3A",
     "currency": "Delta Coins",
-    "active": true,
+    "active": false,
+    "comingSoon": true,
     "fields": [
       {
         "name": "uid",
