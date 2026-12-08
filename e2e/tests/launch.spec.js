@@ -9,7 +9,7 @@ test('หน้าแรก: 2 เกมที่เปิดขาย + ชิ�
   for (const chip of await soon.all()) await expect(chip).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('#title')).toHaveText(/^เติม /);
   const title = await page.locator('#title').textContent();
-  await soon.filter({ hasText: 'Mobile Legends' }).click();
+  await soon.filter({ hasText: 'Mobile Legends' }).click({ force: true }); // aria-disabled: Playwright ไม่ยอมคลิกเอง
   await expect(page.locator('#title')).toHaveText(title);
   await expect(page).not.toHaveURL(/mobile-legends/);
 });
