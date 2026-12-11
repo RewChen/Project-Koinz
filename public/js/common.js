@@ -187,6 +187,46 @@ const loginHref = (page = 'login.html', next = location.pathname + location.sear
 const orderPageHref = (id, token) =>
   `order.html?id=${encodeURIComponent(id)}${token ? `&t=${encodeURIComponent(token)}` : ''}`;
 
+// ---------- รูปเกม ----------
+// cover มาจาก /api/games: ไฟล์ใน public/img/games/ (relative ใช้ได้ทุกที่) หรือรูปที่แอดมินอัปโหลด img/games/<slug>?v=…
+// ที่เซิร์ฟเวอร์เสิร์ฟจากฐานข้อมูล → หน้าเว็บบน GitHub Pages (KOINZ_API เป็นโดเมนอื่น) ต้องโหลดจากเซิร์ฟเวอร์ API
+const coverUrl = (cover) => {
+  const c = String(cover || '');
+  return c && window.KOINZ_API && /^img\/games\/[a-z0-9-]+\?v=/.test(c) ? apiUrl('/' + c) : c;
+};
+
+// ไอคอนเกมเล็ก ๆ: รูป (ถ้ามี) ทับตัวอักษรบนสีเกม — รูปไม่มี/โหลดไม่ได้ก็ยังเห็นตัวอักษร
+//   game = { name, color, initial, cover } (ไม่ครบก็ได้ — ใช้ตัวแรกของชื่อ)
+//   alt: true = รูปสื่อความหมาย (alt = ชื่อเกม) · false (ค่าเริ่มต้น) = มีชื่อเกมเป็นข้อความอยู่ข้างกันแล้ว (alt="")
+//   round: วงกลม (ค่าเริ่มต้นสี่เหลี่ยมมุมโค้ง)
+function gameIcon(game, size = 32, { alt = false, round = false, cls = '' } = {}) {
+  const g = game || {};
+  const name = String(g.name || '');
+  const initial = String(g.initial || name.trim().charAt(0) || '?').toUpperCase();
+  const src = coverUrl(g.cover);
+  const color = /^#[0-9A-Fa-f]{3,8}$/.test(g.color || '') ? g.color : '';
+  const label = alt && !src ? ` role="img" aria-label="${esc(name)}"` : alt ? '' : ' aria-hidden="true"';
+  // size 0 = ให้ CSS กำหนดขนาด (--s) เอง เช่น ขนาดต่างกันระหว่างมือถือกับคอม
+  const style = [size ? `--s:${Number(size)}px` : '', color ? `--c:${color}` : ''].filter(Boolean).join(';');
+  return `<span class="gicon${round ? ' round' : ''}${cls ? ' ' + esc(cls) : ''}"${style ? ` style="${style}"` : ''}${label}>`
+    + `<b aria-hidden="true">${esc(initial)}</b>`
+    + (src ? `<img src="${esc(src)}" alt="${alt ? esc(name) : ''}" loading="lazy" decoding="async">` : '')
+    + '</span>';
+}
+
+// รูปเกมโหลดไม่ได้ (ทุกหน้า รวมรูปที่วาดทีหลัง) → เอารูปออก เหลือตัวอักษรบนสีเกม · CSP ห้าม onerror= จึงดักที่ document
+// (เช็คก่อนเพราะเทสบางชุดรันไฟล์นี้กับ DOM จำลองที่ไม่มี addEventListener)
+if (typeof document.addEventListener === 'function') document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.closest('.gicon, .cover')) return;
+  const box = img.closest('.gicon');
+  if (box && img.alt) {
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', img.alt);
+  }
+  img.remove();
+}, true);
+
 // เก็บออเดอร์ของ guest ไว้ในเครื่อง เพื่อกลับมาดูสถานะได้ (ออเดอร์ของสมาชิกอยู่ในบัญชี ไม่เก็บที่นี่)
 const myOrders = {
   list() {

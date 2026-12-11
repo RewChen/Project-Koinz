@@ -18,6 +18,7 @@ const authRoutes = require('./auth/routes');
 const session = require('./auth/session');
 const { promptPayPayload } = require('./promptpay');
 const suppliers = require('./suppliers');
+const covers = require('./covers');
 
 const fail = (res, code, error) => res.status(code).json({ error });
 const baht = (n) => '฿' + Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -49,6 +50,24 @@ function createApp() {
   // เก็บ raw body ไว้ตรวจลายเซ็น webhook
   app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  // รูปเกมที่แอดมินอัปโหลด (เก็บในฐานข้อมูล) — ไฟล์ใน public/img/games/ ถูกเสิร์ฟด้วย static ข้างบนไปก่อนแล้ว
+  // content-type มาจากที่ตรวจ magic bytes ตอนอัปโหลด + nosniff (securityHeaders) · ?v=<sha8> ตรง = cache 1 ปี
+  app.get('/img/games/:slug', wrap(async (req, res, next) => {
+    if (!covers.SLUG_RE.test(req.params.slug)) return next();
+    const c = await covers.get(req.params.slug);
+    if (!c) return next();
+    const fresh = req.query.v === c.sha256.slice(0, 8);
+    res.set({
+      'Content-Type': c.mime,
+      'Content-Length': String(c.data.length),
+      'Cache-Control': fresh ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ETag: `"${c.sha256.slice(0, 16)}"`,
+      'Content-Disposition': 'inline',
+    });
+    if (!fresh && req.get('if-none-match') === `"${c.sha256.slice(0, 16)}"`) return res.status(304).end();
+    res.end(c.data);
+  }));
 
   // ---------- public API ----------
   app.get('/api/config', (req, res) => {
@@ -85,19 +104,22 @@ function createApp() {
   });
 
   app.get('/api/games', wrap(async (req, res) => {
-    res.json((await catalog.getGames()).filter((g) => g.active !== false).map(catalog.publicSummary));
+    const urls = await covers.urlMap();
+    res.json((await catalog.getGames()).filter((g) => g.active !== false).map((g) => catalog.publicSummary(g, urls)));
   }));
 
   // เกมที่ปิดขายแต่ให้หน้าแรกโชว์เป็นชิป "เร็ว ๆ นี้" (กดไม่ได้)
   app.get('/api/games-coming-soon', wrap(async (req, res) => {
-    res.json((await catalog.getGames()).filter((g) => g.active === false && g.comingSoon === true).map(catalog.comingSoonSummary));
+    const urls = await covers.urlMap();
+    res.json((await catalog.getGames()).filter((g) => g.active === false && g.comingSoon === true)
+      .map((g) => catalog.comingSoonSummary(g, urls)));
   }));
 
   app.get('/api/games/:slug', wrap(async (req, res) => {
     const { game, closed } = await catalog.findOpenGame(req.params.slug);
     if (closed) return fail(res, 404, catalog.CLOSED_MESSAGE);
     if (!game) return fail(res, 404, 'ไม่พบเกมนี้');
-    res.json(catalog.publicGame(game));
+    res.json(catalog.publicGame(game, await covers.urlMap()));
   }));
 
   app.post('/api/player/lookup', security.limits.lookup, wrap(async (req, res) => {
@@ -674,6 +696,33 @@ function createApp() {
     if (error) return fail(res, 400, error);
     await catalog.saveGames(req.body);
     await orders.audit({ action: 'games_update', actor: 'admin', note: `${req.body.length} เกม` });
+    res.json({ ok: true });
+  }));
+
+  // ---------- รูปเกม (อัปโหลดจากหลังบ้าน) ----------
+  // body = ไบต์ของไฟล์ตรง ๆ (application/octet-stream) ≤ 300 KB — ไม่ใช้ multipart ไม่ต้องเพิ่ม dependency
+  // ชนิดไฟล์ดูจาก magic bytes เท่านั้น ไม่เชื่อชื่อไฟล์/content-type ที่ส่งมา
+  app.get('/api/admin/game-covers', requireAdmin, wrap(async (req, res) => res.json(await covers.list())));
+
+  app.put('/api/admin/games/:slug/cover', requireAdmin, express.raw({ type: () => true, limit: '1mb' }), wrap(async (req, res) => {
+    const game = await catalog.findGame(req.params.slug, { includeInactive: true });
+    if (!game) return fail(res, 404, 'ไม่พบเกมนี้');
+    // ส่งมาเป็น JSON (ตัวแปลง JSON ของทั้งแอปอ่านไปก่อนแล้ว) → ไม่ใช่ไฟล์รูป
+    if (!Buffer.isBuffer(req.body)) return fail(res, 400, 'ส่งไฟล์รูปเป็นไบต์ของไฟล์ (Content-Type: application/octet-stream)');
+    let info;
+    try {
+      info = await covers.save(game.slug, req.body);
+    } catch (e) {
+      if (e instanceof covers.CoverError) return fail(res, e.status, e.message);
+      throw e;
+    }
+    await orders.audit({ action: 'game_cover', actor: 'admin', note: `${game.name} (${game.slug}): อัปโหลดรูป ${info.mime} ${Math.ceil(info.size / 1024)} KB` });
+    res.json(info);
+  }));
+
+  app.delete('/api/admin/games/:slug/cover', requireAdmin, wrap(async (req, res) => {
+    if (!covers.SLUG_RE.test(req.params.slug) || !(await covers.remove(req.params.slug))) return fail(res, 404, 'เกมนี้ยังไม่มีรูป');
+    await orders.audit({ action: 'game_cover_delete', actor: 'admin', note: `${req.params.slug}: ลบรูปเกม` });
     res.json({ ok: true });
   }));
 

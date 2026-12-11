@@ -349,6 +349,21 @@ svg { flex: none; }
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: var(--c, var(--ink-2)); color: var(--on-dark); font-size: 13px; font-weight: 700;
 }
+/* ไอคอนเกม gameIcon() (common.js): รูปทับตัวอักษรบนสีเกม · ขนาดจาก --s */
+.gicon {
+  --s: 32px; position: relative; display: inline-grid; place-items: center; flex: none; overflow: hidden;
+  width: var(--s); height: var(--s); border-radius: calc(var(--s) * .25);
+  background: var(--c, var(--ink-2)); color: var(--on-dark); font-size: calc(var(--s) * .42); font-weight: 700; line-height: 1;
+  vertical-align: middle;
+}
+span.gicon > b { font-size: inherit; font-weight: 700; letter-spacing: normal; color: inherit; } /* ไม่รับขนาด b ของการ์ดที่ครอบอยู่ */
+.gicon.round { border-radius: 50%; }
+.gicon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gicon.dim { opacity: .45; }
+.gicon.dim img { filter: grayscale(1); }
+/* แถวที่มีไอคอนเกมนำหน้าข้อความ */
+.g-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.g-line > :last-child { min-width: 0; }
 
 .stage { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 262px; }
 .pile { width: 248px; height: 236px; overflow: visible; }
@@ -356,6 +371,7 @@ svg { flex: none; }
 
 .shop-head { padding: 16px 0 0; }
 .shop-head .eyebrow, .shop-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.title-row .gicon { display: none; } /* มือถือ: หัวข้อซ่อนอยู่ (ชิปเกมบอกแล้ว) */
 .packs-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
 .packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .pack {
@@ -383,7 +399,7 @@ svg { flex: none; }
   background: var(--paper);
   display: grid; gap: 10px; grid-template-areas: "sum" "fields" "help";
 }
-.co-sum { grid-area: sum; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 8px; }
+.co-sum { grid-area: sum; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 8px; }
 .co-summary { font-size: 13px; color: var(--muted); min-width: 0; }
 .co-total { font-size: 22px; font-weight: 700; white-space: nowrap; }
 .co-fields { grid-area: fields; display: flex; gap: 8px; align-items: center; }
@@ -447,9 +463,11 @@ svg { flex: none; }
 .uid-panel small { font-size: 13px; color: var(--muted); }
 .uid-panel .uid-big { font-size: 30px; margin: 2px 0 4px; }
 .uid-panel .nick { display: block; margin-bottom: 8px; }
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 14px; }
-.kv span:first-child { color: var(--muted); }
-.kv span:last-child { text-align: right; }
+.kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 14px; }
+.kv > span:first-child { color: var(--muted); }
+.kv > span:last-child { text-align: right; }
+.kv .g-line { justify-content: flex-end; }
+.status-hero .hero-game { justify-content: center; text-align: left; }
 .o-side label.big { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
 .o-side label.big span { font-weight: 400; color: var(--muted); }
 .o-side .btn-red { min-height: 54px; font-size: 16px; }
@@ -594,6 +612,14 @@ svg { flex: none; }
 .panel .ok { color: var(--green); }
 /* หลังบ้าน: สวิตช์เปิด/ปิดขาย และ "เร็ว ๆ นี้" ต่อเกม (ใช้ .dr-switch ตัวเดียวกับเมนูธีม) */
 .game-flags { margin-bottom: 16px; }
+/* รูปเกม (หลังบ้าน): ตัวอย่างรูป + อัปโหลด + ลบ */
+.game-covers { margin-bottom: 16px; }
+.gcovers { list-style: none; padding: 0; margin-top: 10px; }
+.gcovers li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.gc-text { flex: 1; min-width: 140px; }
+.gc-text small { display: block; font-size: 12px; color: var(--muted); }
+.gc-pick { display: inline-flex; align-items: center; cursor: pointer; }
+.gc-pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
 .gflags { list-style: none; padding: 0; margin-top: 10px; }
 .gflags li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
 .gf-name { flex: 1 1 180px; font-size: 14px; font-weight: 600; }
@@ -662,6 +688,9 @@ svg { flex: none; }
   .shop-head .eyebrow, .shop-head h1 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
   .shop-head .eyebrow { font-size: 14px; color: var(--muted); }
   .shop-head h1 { margin-top: 2px; font-size: 40px; line-height: 1.15; }
+  .title-row { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
+  .title-row h1 { margin-top: 0; }
+  .title-row .gicon { display: inline-grid; }
   .packs-wrap { grid-area: packs; }
   .packs { gap: 10px; }
   .pack { min-height: 72px; border-radius: 18px; gap: 2px; }
@@ -803,7 +832,7 @@ svg { flex: none; }
 .btn-info { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--info-fill); color: var(--on-dark); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .players { display: flex; flex-direction: column; gap: 8px; }
 .player { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 8px; border-radius: 999px; background: var(--card); }
-.player .ini { width: 34px; height: 34px; }
+.player .gicon { --s: 34px; }
 .player .p-text { flex: 1; min-width: 0; }
 .player .p-text small { display: block; font-size: 12px; color: var(--muted); }
 .player .p-text b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
@@ -887,7 +916,7 @@ svg { flex: none; }
   .btn-info { padding: 0 18px; font-size: 14px; }
   .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .player { gap: 12px; padding: 12px 6px 12px 12px; border-radius: 22px; }
-  .player .ini { width: 40px; height: 40px; font-size: 15px; }
+  .player .gicon { --s: 40px; }
   .player .p-text b { font-size: 16px; }
   .acct-side { flex: 1 1 300px; max-width: 360px; min-width: 0; margin-top: 0; padding: 20px 22px; border-radius: 24px; background: var(--card); }
   .acct-side h2 { display: block; margin-bottom: 4px; }

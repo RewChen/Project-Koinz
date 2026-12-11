@@ -305,6 +305,8 @@ function createPgRepo(connectionString) {
   }
 
   async function replaceGamesWith(db, games) {
+    // รูปของเกมที่ถูกลบออก → ลบด้วย (เกมที่ยังอยู่: FK แบบ deferred ตรวจตอน commit หลังใส่เกมกลับแล้ว)
+    await db.query('DELETE FROM game_covers WHERE slug <> ALL($1::text[])', [games.map((g) => g.slug)]);
     await db.query('DELETE FROM packages');
     await db.query('DELETE FROM games');
     for (const [gi, g] of games.entries()) {
@@ -352,6 +354,30 @@ function createPgRepo(connectionString) {
     },
     async replaceGames(games) {
       await tx((c) => replaceGamesWith(c, games));
+    },
+
+    // ---------- รูปเกม ----------
+    async listGameCovers() {
+      const r = await pool.query(
+        'SELECT slug, mime, sha256, octet_length(data) AS size, updated_at FROM game_covers ORDER BY slug'
+      );
+      return r.rows.map((c) => ({ slug: c.slug, mime: c.mime, size: Number(c.size), sha256: c.sha256, updatedAt: iso(c.updated_at) }));
+    },
+    async getGameCover(slug) {
+      const r = await pool.query('SELECT * FROM game_covers WHERE slug = $1', [slug]);
+      const c = r.rows[0];
+      return c ? { slug: c.slug, mime: c.mime, size: c.data.length, sha256: c.sha256, updatedAt: iso(c.updated_at), data: c.data } : null;
+    },
+    async putGameCover({ slug, mime, sha256, updatedAt, data }) {
+      await pool.query(
+        `INSERT INTO game_covers (slug, mime, data, sha256, updated_at) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (slug) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, sha256 = EXCLUDED.sha256,
+           updated_at = EXCLUDED.updated_at`,
+        [slug, mime, data, sha256, updatedAt]
+      );
+    },
+    async deleteGameCover(slug) {
+      return (await pool.query('DELETE FROM game_covers WHERE slug = $1', [slug])).rowCount > 0;
     },
 
     // ---------- ออเดอร์ ----------

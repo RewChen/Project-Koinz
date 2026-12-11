@@ -18,6 +18,17 @@ const AUDIT_LABEL = {
   supplier_check: 'เช็คสถานะกับ supplier', supplier_callback: 'supplier แจ้งผลกลับ (callback)',
 };
 let supplierInfo = null; // GET /api/admin/supplier
+let coverUrls = {}; // slug → URL รูปเกมที่อัปโหลด (GET /api/admin/game-covers)
+// ไอคอนเกม 32px · เกมที่ไม่มีในแคตตาล็อกแล้ว → ตัวอักษรแรกของชื่อ
+const adminIcon = (slug, name, size = 32) => {
+  const g = gamesBySlug[slug] || {};
+  return gameIcon({ name: g.name || name, color: g.color, initial: g.initial, cover: coverUrls[slug] || g.cover }, size);
+};
+async function loadCovers() {
+  const list = await api('/api/admin/game-covers', { headers: auth() });
+  coverUrls = Object.fromEntries(list.map((c) => [c.slug, c.url]));
+  return list;
+}
 const badge = (s) => `<span class="badge ${esc(s)}">${ST[s] || esc(s)}</span>`;
 
 function showLogin(msg = '') {
@@ -67,6 +78,7 @@ async function showDashboard() {
   guarded(async () => {
     const games = await api('/api/admin/games', { headers: auth() });
     gamesBySlug = Object.fromEntries(games.map((g) => [g.slug, g]));
+    await loadCovers();
   });
   await loadStats(); // ปุ่มลัดขึ้นกับโหมดเติมอัตโนมัติ
   if (!$('#tab')) return;
@@ -205,7 +217,7 @@ async function loadOrders() {
     $('#rows').innerHTML = list.length ? list.map((o) => `
       <tr data-row="${esc(o.id)}" class="${o.id === openId ? 'open' : ''}">
         <td><button type="button" class="row-open" data-open="${esc(o.id)}"><b>${esc(o.id)}</b><small>${thaiTime(o.createdAt)}</small></button></td>
-        <td>${esc(o.gameName)}<small>${esc(o.packageName)}</small></td>
+        <td><div class="g-line">${adminIcon(o.gameSlug, o.gameName)}<div>${esc(o.gameName)}<small>${esc(o.packageName)}</small></div></div></td>
         <td>${esc(playerText(o))}${o.playerNickname ? `<small class="nick">${esc(o.playerNickname)}</small>` : ''}</td>
         <td>${esc(o.lineId || '–')}</td>
         <td class="r"><b>${baht(o.amount)}</b></td>
@@ -281,7 +293,7 @@ async function openDetail(id) {
       ${badge(o.status)}
     </div>
     <div class="player-box">
-      <small>${esc(o.gameName)} · ${esc(o.packageName)}</small>
+      <div class="g-line">${adminIcon(o.gameSlug, o.gameName)}<small>${esc(o.gameName)} · ${esc(o.packageName)}</small></div>
       <p class="uid-big">${esc(playerText(o))}</p>
       ${o.playerNickname ? `<p class="nick">✓ ชื่อในเกม: ${esc(o.playerNickname)}</p>` : '<p class="nick none">ยังไม่ได้ตรวจชื่อในเกม</p>'}
     </div>
@@ -739,6 +751,12 @@ async function showGames() {
   $('#tab').innerHTML = `
     <ul class="gwarn error" id="gwarn" role="status" hidden></ul>
     ${supplierPanelHtml()}
+    <section class="panel game-covers" aria-labelledby="gc-title">
+      <h2 id="gc-title">รูปเกม</h2>
+      <p class="muted" style="font-size:13px">PNG, JPEG หรือ WebP ไม่เกิน 300 KB (แนะนำสี่เหลี่ยมจัตุรัส 256×256 ขึ้นไป) · ใช้เฉพาะรูปที่ร้านมีสิทธิ์ใช้ เช่น รูปที่ supplier ให้ตัวแทนใช้ หรือ press kit ทางการ · ไม่มีรูป = ตัวอักษรบนสีของเกม</p>
+      <ul class="gcovers" id="gcovers"></ul>
+      <p class="error" id="gcerr" role="status"></p>
+    </section>
     <section class="panel game-flags">
       <h2>เปิด/ปิดขาย</h2>
       <p class="muted" style="font-size:13px">ปิดขาย = ลูกค้าไม่เห็นเกมและสั่งใหม่ไม่ได้ (ออเดอร์เก่ายังจัดการได้ตามเดิม) · เร็ว ๆ นี้ = เกมที่ปิดขายจะโชว์เป็นชิปสีจางที่หน้าแรก</p>
@@ -755,6 +773,7 @@ async function showGames() {
     </section>`;
   bindSupplierPanel();
   await guarded(loadGames);
+  await guarded(renderCovers);
   $('#save').addEventListener('click', () => guarded(async () => {
     const out = $('#gerr');
     out.className = 'error';
@@ -773,6 +792,75 @@ async function showGames() {
       out.textContent = e.message;
     }
   }));
+}
+
+// ---------- รูปเกม ----------
+async function renderCovers() {
+  const box = $('#gcovers');
+  if (!box) return;
+  const list = await loadCovers();
+  const info = Object.fromEntries(list.map((c) => [c.slug, c]));
+  box.innerHTML = Object.values(gamesBySlug).map((g) => {
+    const c = info[g.slug];
+    return `
+      <li>
+        ${adminIcon(g.slug, g.name, 56)}
+        <span class="gc-text"><b>${esc(g.name)}</b><small>${c ? `${esc(c.mime.replace('image/', '').toUpperCase())} · ${Math.ceil(c.size / 1024)} KB · ${esc(thaiTime(c.updatedAt))}` : 'ยังไม่มีรูป'}</small></span>
+        <label class="act gc-pick">อัปโหลดรูปเกม<input type="file" class="sr-only" accept="image/png,image/jpeg,image/webp" data-cover="${esc(g.slug)}"
+          aria-label="อัปโหลดรูปเกม ${esc(g.name)}"></label>
+        ${c ? `<button type="button" class="act" data-uncover="${esc(g.slug)}" data-danger aria-label="ลบรูปเกม ${esc(g.name)}">ลบรูป</button>` : ''}
+      </li>`;
+  }).join('');
+  box.querySelectorAll('[data-cover]').forEach((input) => input.addEventListener('change', () => guarded(() => uploadCover(input))));
+  box.querySelectorAll('[data-uncover]').forEach((b) => b.addEventListener('click', () => guarded(() => deleteCover(b))));
+}
+
+const coverMsg = (text, ok = false) => {
+  const out = $('#gcerr');
+  out.className = ok ? 'ok' : 'error';
+  out.textContent = text;
+};
+
+// ส่งไบต์ของไฟล์ตรง ๆ — เซิร์ฟเวอร์ตรวจชนิดจากเนื้อไฟล์และขนาดเอง (ที่นี่เช็คขนาดก่อนเพื่อตอบเร็ว)
+async function uploadCover(input) {
+  const file = input.files && input.files[0];
+  const slug = input.dataset.cover;
+  input.value = '';
+  if (!file) return;
+  if (file.size > 300 * 1024) return coverMsg(`ไฟล์ ${file.name} ใหญ่ ${Math.ceil(file.size / 1024)} KB — รูปต้องไม่เกิน 300 KB`);
+  coverMsg('กำลังอัปโหลด…', true);
+  let res;
+  try {
+    res = await fetch(apiUrl(`/api/admin/games/${encodeURIComponent(slug)}/cover`), {
+      method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/octet-stream' }, body: file,
+    });
+  } catch {
+    return coverMsg('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error(data.error || 'กรุณาเข้าสู่ระบบใหม่');
+  if (!res.ok) return coverMsg(data.error || 'อัปโหลดไม่สำเร็จ');
+  await renderCovers();
+  coverMsg(`อัปโหลดรูป ${gamesBySlug[slug] ? gamesBySlug[slug].name : slug} แล้ว`, true);
+}
+
+async function deleteCover(btn) {
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = '1';
+    btn.textContent = 'กดอีกครั้งเพื่อลบรูป';
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'ลบรูป'; }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await api(`/api/admin/games/${encodeURIComponent(btn.dataset.uncover)}/cover`, { method: 'DELETE', headers: auth() });
+  } catch (e) {
+    btn.disabled = false;
+    if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+    return coverMsg(e.message);
+  }
+  await renderCovers();
+  coverMsg('ลบรูปแล้ว กลับไปใช้ตัวอักษรบนสีของเกม', true);
 }
 
 $('#logout').addEventListener('click', async () => {

@@ -28,6 +28,8 @@ function findPackage(game, packageId) {
 const initialOf = (g) => g.initial || String(g.name || '?').trim().charAt(0).toUpperCase();
 
 // รูปปกเกม: ไฟล์ใน public/img/games/ เท่านั้น (CSP img-src 'self' · ใช้ได้ทั้งเว็บหลักและ GitHub Pages)
+// รูปที่แอดมินอัปโหลด (src/covers.js) มาก่อนเสมอ → covers = { slug: 'img/games/<slug>?v=<sha8>' }
+const coverOf = (g, covers) => (covers && covers[g.slug]) || g.cover || '';
 const COVER_RE = /^img\/games\/[a-z0-9][a-z0-9._-]{0,80}\.(webp|png|jpe?g|avif)$/;
 
 function publicField(f) {
@@ -38,13 +40,13 @@ function publicField(f) {
 }
 
 // ข้อมูลที่หน้าร้านใช้ — ห้ามมี sku และ cost
-function publicGame(g) {
+function publicGame(g, covers) {
   return {
     slug: g.slug,
     name: g.name,
     category: g.category || '',
     color: g.color || '',
-    cover: g.cover || '',
+    cover: coverOf(g, covers),
     currency: g.currency || '',
     initial: initialOf(g),
     fields: (g.fields || []).map(publicField),
@@ -59,13 +61,13 @@ function publicGame(g) {
 }
 
 // ชิป "เร็ว ๆ นี้" ใต้รายการเกม: เกมที่ปิดขายและตั้ง comingSoon: true (ไม่มีแพ็กเกจ/ราคา)
-function comingSoonSummary(g) {
-  return { slug: g.slug, name: g.name, color: g.color || '', cover: g.cover || '', initial: initialOf(g) };
+function comingSoonSummary(g, covers) {
+  return { slug: g.slug, name: g.name, color: g.color || '', cover: coverOf(g, covers), initial: initialOf(g) };
 }
 
 // สำหรับหน้ารวมเกม (ไม่ต้องมีแพ็กเกจทั้งหมด)
-function publicSummary(g) {
-  const { fields, packages, ...rest } = publicGame(g);
+function publicSummary(g, covers) {
+  const { fields, packages, ...rest } = publicGame(g, covers);
   return { ...rest, minPrice: packages.length ? Math.min(...packages.map((p) => p.price)) : null };
 }
 

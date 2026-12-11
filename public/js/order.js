@@ -21,6 +21,8 @@ const logo = '<a class="logo" href="./"><span data-shop>Koinz</span></a>';
 const backBtn = (o) => `<a class="back-round" href="${againHref(o)}" aria-label="กลับไปเลือกแพ็กเกจ">${ICON.back()}</a>`;
 const nickHtml = (o) => (o.playerNickname ? `<span class="nick">✓ ชื่อในเกม: ${esc(o.playerNickname)}</span>` : '');
 const historyAt = (o, statuses) => (o.history || []).find((h) => statuses.includes(h.status));
+// ไอคอนเกมของออเดอร์ (40px) · เกมที่ปิดขายแล้วดึงข้อมูลเกมไม่ได้ → ตัวอักษรแรกของชื่อเกม
+const orderIcon = (o, size = 40) => gameIcon({ name: o.gameName, ...(game && game.slug === o.gameSlug ? game : {}) }, size);
 
 function view(o) {
   if (o.status === 'pending_payment' && o.qr) return 'pay';
@@ -46,7 +48,7 @@ function payHtml(o) {
       </section>
       <section class="qr-card"><img src="${esc(o.qr)}" alt="${esc(qrAlt)}"><p>${esc(o.promptPayName)} · PromptPay</p></section>
       <section class="uid-card">
-        <div><small>เติมเข้า UID · ${esc(o.gameName)}</small><p class="uid-big">${esc(playerText(o))}</p>${nickHtml(o)}</div>
+        <div class="g-line">${orderIcon(o)}<div><small>เติมเข้า UID · ${esc(o.gameName)}</small><p class="uid-big">${esc(playerText(o))}</p>${nickHtml(o)}</div></div>
         <p class="pk">${esc(o.packageName)}</p>
       </section>
       <div class="spacer"></div>
@@ -81,7 +83,7 @@ function payHtml(o) {
           <div class="uid-panel">
             <small>เติมเข้า UID · ตรวจให้ถูกก่อนโอน</small>
             <p class="uid-big">${esc(playerText(o))}</p>${nickHtml(o)}
-            <div class="kv"><span>เกม</span><span>${esc(o.gameName)}</span></div>
+            <div class="kv"><span>เกม</span><span class="g-line">${orderIcon(o)}<span>${esc(o.gameName)}</span></span></div>
             <div class="kv"><span>แพ็กเกจ</span><span>${esc(o.packageName)}</span></div>
           </div>
           <div>
@@ -167,7 +169,7 @@ function expiredHtml(o) {
         <div><h1>QR หมดอายุแล้ว</h1><p>ร้านยังไม่ได้รับเงินของออเดอร์นี้<br>สร้างออเดอร์ใหม่เพื่อรับ QR อันใหม่ได้เลย</p></div>
       </section>
       <section class="sum-card">
-        <div><small>${esc(o.gameName)} · ${esc(o.packageName)}</small><b>${esc(playerText(o))}</b></div>
+        <div class="g-line">${orderIcon(o)}<div><small>${esc(o.gameName)} · ${esc(o.packageName)}</small><b>${esc(playerText(o))}</b></div></div>
         <b>${baht(o.amount)}</b>
       </section>
       <div class="spacer"></div>
@@ -233,7 +235,7 @@ function statusHtml(o) {
       <section class="status-hero">
         <svg class="pile" id="pile" viewBox="-96 -112 192 212"></svg>
         <h1>${HEADLINE[o.status] || esc(STATUS[o.status] || o.status)}</h1>
-        <p>${esc(o.packageName)} · ${esc(o.gameName)} · UID ${esc(playerText(o))}</p>
+        <p class="g-line hero-game">${orderIcon(o)}<span>${esc(o.packageName)} · ${esc(o.gameName)} · UID ${esc(playerText(o))}</span></p>
         ${nickHtml(o)}
       </section>
       <section class="timeline-card" aria-label="ขั้นตอนออเดอร์"><ol class="timeline">${statusSteps(o)}</ol></section>
@@ -272,7 +274,7 @@ function refundHtml(o) {
           : `ร้านได้รับเงินแล้ว แต่ระบบเติมเข้าเกมไม่ได้\nร้านจะติดต่อกลับเพื่อคืนเงิน ${amount} ให้ครบ`}</p>
       </section>
       <section class="info-card">
-        <div class="kv"><span>รายการ</span><span>${esc(o.gameName)} · ${esc(o.packageName)}</span></div>
+        <div class="kv"><span>รายการ</span><span class="g-line">${orderIcon(o)}<span>${esc(o.gameName)} · ${esc(o.packageName)}</span></span></div>
         <div class="kv"><span>ผู้เล่น</span><span>${esc(playerText(o))}</span></div>
         <div class="kv"><span>ยอดที่จ่าย</span><span><b>${amount}</b></span></div>
       </section>

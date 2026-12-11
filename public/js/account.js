@@ -40,11 +40,11 @@
   function playersHtml() {
     if (!players.length) return '<p class="empty">ยังไม่มี UID ที่บันทึกไว้ สั่งซื้อตอนเข้าสู่ระบบแล้วร้านจะจำให้เอง</p>';
     return `<div class="players">${players.map((p) => {
-      const g = games.get(p.gameSlug) || { name: p.gameSlug, initial: '?', color: '' };
+      const g = games.get(p.gameSlug) || { name: p.gameSlug };
       const uid = playerText({ playerInputs: p.inputs, playerLabel: p.label });
       return `
         <div class="player">
-          <span class="ini" style="--c:${esc(g.color)}" aria-hidden="true">${esc(g.initial)}</span>
+          ${gameIcon(g, 0, { round: true })}
           <span class="p-text"><small>${esc(g.name)}</small><b>${esc(uid)}</b></span>
           <a class="btn-fill" href="./?game=${encodeURIComponent(p.gameSlug)}" aria-label="เติม ${esc(g.name)} ให้ ${esc(uid)}">เติม</a>
           <button type="button" class="icon-btn" data-del="${esc(p.gameSlug)}" aria-label="ลบ UID ${esc(g.name)} ที่บันทึกไว้">${ICON.close}</button>
@@ -56,10 +56,12 @@
     if (!orders.length) return '<p class="empty">ยังไม่มีออเดอร์ในบัญชีนี้</p>';
     const badge = (o) => `<span class="badge ${esc(o.status)}">${esc(STATUS[o.status] || o.status)}</span>`;
     const title = (o) => `${esc(o.gameName)} · ${esc(o.packageName)}`;
+    // เกมที่ปิดขายแล้ว (ไม่อยู่ในรายการเกม) → ตัวอักษรแรกของชื่อเกม
+    const icon = (o) => gameIcon(games.get(o.gameSlug) || { name: o.gameName }, 32);
     return `
       <div class="orders-m m-only">${orders.map((o) => `
         <a href="${orderHref(o)}">
-          <span class="o-text">${title(o)}<small>${esc(thaiTime(o.createdAt))} · ${baht(o.amount)}</small></span>${badge(o)}
+          ${icon(o)}<span class="o-text">${title(o)}<small>${esc(thaiTime(o.createdAt))} · ${baht(o.amount)}</small></span>${badge(o)}
         </a>`).join('')}
       </div>
       <div class="orders-d d-only">
@@ -67,7 +69,7 @@
           <thead><tr><th scope="col">รายการ</th><th scope="col">ผู้เล่น</th><th scope="col" class="r">ยอด</th><th scope="col">สถานะ</th></tr></thead>
           <tbody>${orders.map((o) => `
             <tr>
-              <td><a href="${orderHref(o)}">${title(o)}</a><small>${esc(thaiTime(o.createdAt))}</small></td>
+              <td><div class="g-line">${icon(o)}<div><a href="${orderHref(o)}">${title(o)}</a><small>${esc(thaiTime(o.createdAt))}</small></div></div></td>
               <td>${esc(playerText(o))}</td>
               <td class="r"><b>${baht(o.amount)}</b></td>
               <td>${badge(o)}</td>
@@ -260,14 +262,15 @@
     .then(async ([c, member]) => {
       cfg = c || {};
       if (!member) return location.replace(`login.html?next=${encodeURIComponent(location.pathname)}`);
-      const [info, list, saved, gameList] = await Promise.all([
+      const [info, list, saved, gameList, soon] = await Promise.all([
         api('/api/me'), api('/api/me/orders'), api('/api/me/players'), api('/api/games').catch(() => []),
+        api('/api/games-coming-soon').catch(() => []),
       ]);
       me = info;
       orders = list;
       forgetOwned();
       players = saved;
-      games = new Map(gameList.map((g) => [g.slug, g]));
+      games = new Map([...soon, ...gameList].map((g) => [g.slug, g]));
       render();
       // มาจากลิงก์ "ออเดอร์ของฉัน" (แถบหัว/เมนู) → เลื่อนไปที่รายการออเดอร์
       if (location.hash === '#orders') $('#orders').scrollIntoView();

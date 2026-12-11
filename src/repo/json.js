@@ -1,8 +1,22 @@
 // ชั้นข้อมูลแบบไฟล์ JSON (data/*.json) — ใช้เมื่อไม่ได้ตั้ง DATABASE_URL
 // ทุกฟังก์ชันเป็น async ให้ interface ตรงกับ ./pg.js แต่ข้างในเป็น synchronous จึงไม่มีงานอื่นแทรกระหว่างอ่าน-เขียน
+const fs = require('fs');
+const path = require('path');
 const store = require('../store');
+const { dataDir } = require('../config');
 
 const AUDIT_MAX = 5000;
+
+// ---------- รูปเกม: ข้อมูลรูปใน game_covers.json · ไบต์ของรูปเป็นไฟล์ใน <dataDir>/covers/<slug>.bin ----------
+const coverFile = (slug) => path.join(dataDir, 'covers', `${slug}.bin`);
+function deleteCoversSync(slugs) {
+  if (!slugs.length) return;
+  store.update('game_covers', [], (list) => {
+    const keep = list.filter((c) => !slugs.includes(c.slug));
+    list.splice(0, list.length, ...keep);
+  });
+  for (const slug of slugs) fs.rmSync(coverFile(slug), { force: true });
+}
 const thaiDate = (ms) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
 const satang = (n) => Math.round(Number(n) * 100);
 
@@ -89,6 +103,49 @@ module.exports = {
   },
   async replaceGames(games) {
     store.write('games', games);
+    // เกมที่ถูกลบออกจากแคตตาล็อก → ลบรูปของเกมนั้นด้วย (เหมือน pg)
+    const slugs = new Set(games.map((g) => g.slug));
+    deleteCoversSync(store.read('game_covers', []).map((c) => c.slug).filter((s) => !slugs.has(s)));
+  },
+
+  // ---------- รูปเกม ----------
+  async listGameCovers() {
+    return store.read('game_covers', []);
+  },
+  async getGameCover(slug) {
+    const c = store.read('game_covers', []).find((x) => x.slug === slug);
+    if (!c) return null;
+    try {
+      return { ...c, data: fs.readFileSync(coverFile(slug)) };
+    } catch {
+      return null;
+    }
+  },
+  // เขียนไฟล์รูปก่อน (ไฟล์ชั่วคราว → rename) แล้วค่อยบันทึกข้อมูลรูป
+  async putGameCover({ slug, mime, size, sha256, updatedAt, data }) {
+    const file = coverFile(slug);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, data);
+    try {
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      // Windows: ไฟล์เดิมถูกเปิดค้างอยู่ → เขียนทับตรง ๆ (แบบเดียวกับ store.js)
+      fs.rmSync(tmp, { force: true });
+      if (e.code !== 'EPERM' && e.code !== 'EBUSY' && e.code !== 'EACCES') throw e;
+      fs.writeFileSync(file, data);
+    }
+    store.update('game_covers', [], (list) => {
+      const row = { slug, mime, size, sha256, updatedAt };
+      const i = list.findIndex((c) => c.slug === slug);
+      if (i >= 0) list[i] = row;
+      else list.push(row);
+    });
+  },
+  async deleteGameCover(slug) {
+    if (!store.read('game_covers', []).some((c) => c.slug === slug)) return false;
+    deleteCoversSync([slug]);
+    return true;
   },
 
   // ---------- ออเดอร์ ----------

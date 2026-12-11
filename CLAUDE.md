@@ -17,6 +17,7 @@ src/store.js         read/write/update ไฟล์ JSON (cache + mtime, atomic 
 db/                  migrations/*.sql (เพิ่มไฟล์ใหม่ อย่าแก้ไฟล์เก่า), migrate.js, import-json.js
 docker/              entrypoint.sh, dev-watch.js, nginx.conf, backup.sh, restore.sh
 src/catalog.js       เกม/แพ็กเกจ, publicGame() ตัด sku/cost, validateInputs(), validateGames()
+src/covers.js        รูปเกมที่แอดมินอัปโหลด (เก็บใน DB: game_covers / ไฟล์ใน <dataDir>/covers/) ตรวจ magic bytes PNG/JPEG/WebP ≤ 300 KB · เสิร์ฟ /img/games/<slug>?v=<sha8>
 src/orders.js        สถานะ + ALLOWED, transition() = จุดเดียวที่เปลี่ยนสถานะ (history + audit + bus.emit)
 src/coupons.js       คูปองเติมเงิน (ร้านสร้างในหลังบ้าน) · src/topups.js = ซองอั่งเปา + พร้อมเพย์ (QR ยอดรวมสตางค์ + webhook bank-transfer)
 src/wallet.js        กระเป๋าเงินสมาชิก (สตางค์): credit/debit/adjust + payOrder/refundOrder (ผ่าน transition ตัด/คืนยอดใน tx เดียว) — ห้ามแก้ยอดตรง ๆ
@@ -28,7 +29,7 @@ src/auth/            สมาชิก: oauth.js (เข้าสู่ระ�
 src/app.js           createApp(): ทุก route
 public/js/config.js  window.KOINZ_API (ค่าว่าง = โดเมนเดียวกัน) · common.js มี api(), apiUrl(), esc(), STATUS, ICON, remember, playerText(), fillShopInfo(), siteHeader (วาด <header class="site-top"> ของ index/wallet/account/about: คอม = ลิงก์ + ธีม + แชท + เมนูบัญชี · มือถือ = ยอดเงิน + ☰)
 public/js/theme.js   ธีมสว่าง/มืด โหลดใน <head> ทุกหน้า (data-theme บน <html>, ค่าเริ่มต้นสว่างเสมอ ลูกค้ากดเปลี่ยนเอง จำใน localStorage) · koinzTheme.get/set/toggle
-public/img/games/    รูปปกเกม (games.json → cover) ไม่มีรูป = ตัวอักษรบนสีของเกม
+public/img/games/    รูปปกเกมแบบไฟล์ (games.json → cover) — รูปที่อัปโหลดจากหลังบ้านมาก่อน · ไม่มีรูป = ตัวอักษรบนสีของเกม · แสดงด้วย gameIcon(game, size) ใน common.js ทุกหน้า · ห้ามโหลดรูปเกมจากเน็ตใส่ repo
 public/js/pile.js    renderPile(svg, level, label) + pileLevel(packages, id) — กองเหรียญ voxel
 public/index.html    หน้าแรก + เติมเกม (?game=<slug>) · game.html เป็นแค่ redirect · order.html มี 4 มุมมองตามสถานะ
 public/wallet.html   ยอดเงิน + ประวัติ (js/wallet.js) · ดีไซน์: https://claude.ai/artifact/BFaw9f73j9PvyqciestiBh
