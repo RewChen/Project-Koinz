@@ -19,6 +19,7 @@ const session = require('./auth/session');
 const { promptPayPayload } = require('./promptpay');
 const suppliers = require('./suppliers');
 const covers = require('./covers');
+const chat = require('./chat');
 
 const fail = (res, code, error) => res.status(code).json({ error });
 const baht = (n) => '฿' + Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -91,6 +92,7 @@ function createApp() {
         lineUrl: config.shopLineUrl,
         facebookUrl: config.shopFacebookUrl,
         facebookName: config.shopFacebookName,
+        discordUrl: config.shopDiscordUrl, // ลิงก์เชิญ Discord ของร้าน (ตรวจรูปแบบแล้ว ไม่ผ่าน = ว่าง)
         hours: config.shopHours,
         phone: config.shopPhone,
         legalName: config.shopLegalName,
@@ -250,11 +252,17 @@ function createApp() {
     const onStatus = (id, to, o) => {
       if (id === order.id) send(to, o && o.updatedAt);
     };
+    // แชทในออเดอร์: ข้อความใหม่ทาง connection เดิม (หลุดแล้วต่อใหม่ หน้าเว็บดึงข้อความทั้งชุดใหม่)
+    const onMessage = (id, m) => {
+      if (id === order.id) res.write(`event: message\ndata: ${JSON.stringify(chat.customerView(m))}\n\n`);
+    };
     orders.bus.on('status', onStatus);
+    orders.bus.on('message', onMessage);
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => {
       clearInterval(ping);
       orders.bus.off('status', onStatus);
+      orders.bus.off('message', onMessage);
     });
   }));
 
@@ -276,6 +284,61 @@ function createApp() {
     adapters.sendAlert(
       `💸 ลูกค้าแจ้งโอน${order.status === 'expired' ? ' (หลังหมดเวลา)' : ''} รอตรวจยอด: ${orderLine(order)}${note ? ` · หมายเหตุ: ${note}` : ''}`
     );
+    res.json({ ok: true });
+  }));
+
+  // ---------- แชทในออเดอร์ (ลูกค้า) — สิทธิ์เดียวกับ GET /api/orders/:id ----------
+  const chatFail = (res, e) => {
+    if (e instanceof chat.ChatError) return fail(res, e.status, e.message);
+    throw e;
+  };
+  const chatPayload = async (order) => {
+    const list = await chat.list(order.id);
+    return {
+      ...chat.chatState(order),
+      // ข้อความจากแอดมิน/ระบบที่ลูกค้ายังไม่เปิดอ่าน (ป้ายตัวเลขบนปุ่มแชท)
+      unread: list.filter((m) => m.sender !== 'customer' && !m.readByCustomerAt).length,
+      messages: list.map(chat.customerView),
+    };
+  };
+
+  app.get('/api/orders/:id/messages', session.middleware, wrap(async (req, res) => {
+    const order = await findOrderForCustomer(req, res);
+    if (!order) return;
+    res.set('Cache-Control', 'no-store');
+    res.json(await chatPayload(order));
+  }));
+
+  // 6 ข้อความ/นาที/ออเดอร์ และ 200/วัน/IP (กันสแปม — แอดมินได้แจ้งเตือนทุกข้อความแรกในรอบ 5 นาที)
+  // → true ถ้าเกินและตอบ 429 ไปแล้ว
+  const chatLimited = (req, res, orderId) => {
+    for (const r of [security.hit(`chat:${orderId}`, 6), security.hit(`chat-ip:${req.ip}`, 200, 24 * 3600 * 1000)]) {
+      if (!r.ok) {
+        res.set('Retry-After', String(r.retryAfter));
+        fail(res, 429, 'ส่งข้อความถี่เกินไป รอสักครู่แล้วลองใหม่');
+        return true;
+      }
+    }
+    return false;
+  };
+
+  app.post('/api/orders/:id/messages', ownerCsrf, session.middleware, wrap(async (req, res) => {
+    const order = await findOrderForCustomer(req, res);
+    if (!order) return;
+    if (chatLimited(req, res, order.id)) return;
+    let message;
+    try {
+      message = await chat.sendFromCustomer(order, req.body && req.body.body);
+    } catch (e) {
+      return chatFail(res, e);
+    }
+    res.status(201).json({ message: chat.customerView(message) });
+  }));
+
+  app.post('/api/orders/:id/messages/read', ownerCsrf, session.middleware, wrap(async (req, res) => {
+    const order = await findOrderForCustomer(req, res);
+    if (!order) return;
+    await chat.markRead(order.id, 'customer');
     res.json({ ok: true });
   }));
 
@@ -487,6 +550,38 @@ function createApp() {
     const { job } = await jobs.enqueueFulfill(order.id, { manual: true });
     await orders.audit({ orderId: order.id, action: 'retry', actor: 'admin', note: `งาน ${job.id}` });
     res.json({ ok: true, autoFulfillQueued: true, jobId: job.id });
+  }));
+
+  // ---------- แชทในออเดอร์ (แอดมิน) ----------
+  app.get('/api/admin/messages', requireAdmin, wrap(async (req, res) => res.json(await chat.inbox())));
+
+  app.get('/api/admin/orders/:id/messages', requireAdmin, wrap(async (req, res) => {
+    const order = await orders.find(req.params.id);
+    if (!order) return fail(res, 404, 'ไม่พบออเดอร์');
+    res.json({
+      order: orders.adminView(order),
+      ...chat.chatState(order),
+      messages: (await chat.list(order.id)).map(chat.adminViewOf),
+    });
+  }));
+
+  app.post('/api/admin/orders/:id/messages', requireAdmin, wrap(async (req, res) => {
+    const order = await orders.find(req.params.id);
+    if (!order) return fail(res, 404, 'ไม่พบออเดอร์');
+    let message;
+    try {
+      message = await chat.sendFromAdmin(order, req.body && req.body.body);
+    } catch (e) {
+      return chatFail(res, e);
+    }
+    // audit แค่ว่าส่ง (ไม่เก็บเนื้อข้อความซ้ำใน audit)
+    await orders.audit({ orderId: order.id, action: 'chat_reply', actor: 'admin', note: `ตอบแชท ${[...message.body].length} ตัวอักษร` });
+    res.status(201).json({ message: chat.adminViewOf(message) });
+  }));
+
+  app.post('/api/admin/orders/:id/messages/read', requireAdmin, wrap(async (req, res) => {
+    if (!(await orders.find(req.params.id))) return fail(res, 404, 'ไม่พบออเดอร์');
+    res.json({ ok: true, read: await chat.markRead(req.params.id, 'admin') });
   }));
 
   // ---------- ยอดเงินลูกค้า ----------

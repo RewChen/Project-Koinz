@@ -18,6 +18,7 @@ db/                  migrations/*.sql (เพิ่มไฟล์ใหม่ �
 docker/              entrypoint.sh, dev-watch.js, nginx.conf, backup.sh, restore.sh
 src/catalog.js       เกม/แพ็กเกจ, publicGame() ตัด sku/cost, validateInputs(), validateGames()
 src/covers.js        รูปเกมที่แอดมินอัปโหลด (เก็บใน DB: game_covers / ไฟล์ใน <dataDir>/covers/) ตรวจ magic bytes PNG/JPEG/WebP ≤ 300 KB · เสิร์ฟ /img/games/<slug>?v=<sha8>
+src/chat.js          แชทในออเดอร์ (ลูกค้า ↔ แอดมิน): เปิดเมื่อแจ้งโอน/จ่ายแล้ว ปิดหลังสถานะสุดท้าย 7 วัน · ข้อความระบบจาก orders.bus 'status' (kind ไม่ซ้ำต่อออเดอร์) · ส่งสดผ่าน SSE event message บน /api/orders/:id/events · เก็บ 180 วัน (jobs cleanup) · ลบบัญชี = แทนข้อความของลูกค้าด้วย "[ข้อความถูกลบ…]" · หน้าเว็บ public/js/order-chat.js (textContent เท่านั้น) + แท็บแชทใน admin.js (poll 10 วิ)
 src/orders.js        สถานะ + ALLOWED, transition() = จุดเดียวที่เปลี่ยนสถานะ (history + audit + bus.emit)
 src/coupons.js       คูปองเติมเงิน (ร้านสร้างในหลังบ้าน) · src/topups.js = ซองอั่งเปา + พร้อมเพย์ (QR ยอดรวมสตางค์ + webhook bank-transfer)
 src/wallet.js        กระเป๋าเงินสมาชิก (สตางค์): credit/debit/adjust + payOrder/refundOrder (ผ่าน transition ตัด/คืนยอดใน tx เดียว) — ห้ามแก้ยอดตรง ๆ

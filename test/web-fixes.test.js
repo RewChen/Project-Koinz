@@ -153,7 +153,7 @@ async function openChat({ narrow, siteTop = false }) {
     URLSearchParams, location: { search: '' },
     // ค่าที่ common.js ให้ไว้ (หน้าจริงโหลด common.js ก่อน chat-button.js เสมอ)
     shopConfig: Promise.resolve({ shopLineUrl: 'https://line.me/x' }),
-    ICON: { close: '', chat: () => '', external: () => '' },
+    ICON: { close: '', chat: () => '', external: () => '', community: () => '' },
     httpsOnly: (v) => String(v || ''),
     MutationObserver: class { constructor(fn) { redraw = fn; } observe() {} },
     document: {

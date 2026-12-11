@@ -33,6 +33,7 @@ const badge = (s) => `<span class="badge ${esc(s)}">${ST[s] || esc(s)}</span>`;
 
 function showLogin(msg = '') {
   clearInterval(refreshTimer);
+  clearInterval(chatTimer);
   $('#logout').hidden = true;
   $('#tabs').hidden = true;
   $('#modes').innerHTML = '';
@@ -83,6 +84,10 @@ async function showDashboard() {
   await loadStats(); // ปุ่มลัดขึ้นกับโหมดเติมอัตโนมัติ
   if (!$('#tab')) return;
   showOrders();
+  // แชท: ตัวนับที่หัวแท็บ + รายการ/เธรดที่เปิดอยู่ อัปเดตทุก 10 วินาที
+  clearInterval(chatTimer);
+  loadInbox();
+  chatTimer = setInterval(() => { if (!document.hidden && $('#tabs') && !$('#tabs').hidden) loadInbox(); }, CHAT_POLL_MS);
   clearInterval(refreshTimer);
   refreshTimer = setInterval(() => {
     if (document.hidden || !$('#tiles')) return;
@@ -95,7 +100,8 @@ document.querySelectorAll('[data-tab]').forEach((b) =>
   b.addEventListener('click', () => {
     document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b));
     flash('');
-    ({ orders: showOrders, wallets: showWallets, games: showGames }[b.dataset.tab] || showOrders)();
+    chatId = null;
+    ({ orders: showOrders, chat: showChat, wallets: showWallets, games: showGames }[b.dataset.tab] || showOrders)();
   })
 );
 
@@ -207,6 +213,7 @@ function rowAction(o) {
 }
 
 async function loadOrders() {
+  if (!$('#q')) return; // อยู่แท็บอื่น (เช่น แชท) — ไม่มีตารางออเดอร์ให้วาด
   await guarded(async () => {
     const params = new URLSearchParams({ status: filter, q: $('#q').value.trim() });
     const list = await api('/api/admin/orders?' + params, { headers: auth() });
@@ -336,6 +343,187 @@ async function openDetail(id) {
     b.dataset.id = id;
     b.dataset.act = 'status:' + $('#d-status').value;
     runAction(b, $('#d-note').value);
+  });
+}
+
+// ---------- แชทในออเดอร์ ----------
+const CHAT_POLL_MS = 10000;
+const QUICK_REPLIES = [
+  'รับทราบครับ กำลังเติมให้ รอสักครู่',
+  'เติมเรียบร้อยแล้วครับ ตรวจในเกมได้เลย',
+  'UID ไม่ถูกต้อง รบกวนตรวจสอบ OpenID/Riot ID อีกครั้งครับ',
+  'ยังไม่พบยอดโอนเข้า รบกวนตรวจสอบยอดและเวลาที่โอนครับ',
+];
+let chatTimer, chatId = null, chatThreads = [], chatSig = '';
+
+// ตัวนับรวมที่หัวแท็บ + รายการเธรด (ถ้าเปิดแท็บแชทอยู่) + เธรดที่เปิดอยู่เมื่อมีข้อความใหม่
+async function loadInbox() {
+  await guarded(async () => {
+    const r = await api('/api/admin/messages', { headers: auth() });
+    chatThreads = r.threads;
+    const badge = $('#chat-count');
+    badge.hidden = !r.unread;
+    badge.textContent = r.unread > 99 ? '99+' : String(r.unread);
+    $('[data-tab="chat"]').setAttribute('aria-label', r.unread ? `แชท ยังไม่อ่าน ${r.unread} ข้อความ` : 'แชท');
+    if (!$('#threads')) return;
+    renderThreads();
+    const t = chatThreads.find((x) => x.orderId === chatId);
+    const sig = t ? `${t.total}:${t.last && t.last.createdAt}` : '';
+    if (chatId && sig !== chatSig) openThread(chatId, { keepInput: true });
+  });
+}
+
+function showChat() {
+  openId = null;
+  $('#tab').innerHTML = `
+    <div class="chat-admin">
+      <section class="panel ca-list" aria-labelledby="ca-title">
+        <h2 id="ca-title">แชทจากลูกค้า</h2>
+        <p class="muted" style="font-size:13px">เรียงตามข้อความล่าสุด · อัปเดตทุก 10 วินาที</p>
+        <ul class="threads" id="threads"><li class="muted">กำลังโหลด…</li></ul>
+      </section>
+      <section class="panel ca-thread" id="ca-thread" aria-label="เธรดแชท"><p class="muted">เลือกออเดอร์ทางซ้ายเพื่อดูแชท</p></section>
+    </div>`;
+  loadInbox();
+}
+
+function renderThreads() {
+  const box = $('#threads');
+  if (!box) return;
+  if (!chatThreads.length) return void (box.innerHTML = '<li class="muted">ยังไม่มีลูกค้าทักในออเดอร์</li>');
+  box.innerHTML = chatThreads.map((t) => `
+    <li><button type="button" class="thread" data-thread="${esc(t.orderId)}" aria-pressed="${t.orderId === chatId}">
+      ${adminIcon(t.gameSlug, t.gameName)}
+      <span class="th-text"><b>${esc(t.orderId)}</b><small>${esc(t.gameName)} · ${esc(t.packageName)}</small>
+        <span class="th-last"></span></span>
+      <span class="th-side"><small>${t.last ? esc(clockTime(t.last.createdAt)) : ''}</small>
+        ${t.unread ? `<span class="th-unread" aria-label="ยังไม่อ่าน ${t.unread} ข้อความ">${t.unread}</span>` : ''}</span>
+    </button></li>`).join('');
+  // ต้นข้อความล่าสุดใส่ด้วย textContent (ข้อความของลูกค้า)
+  box.querySelectorAll('[data-thread]').forEach((b) => {
+    const t = chatThreads.find((x) => x.orderId === b.dataset.thread);
+    const last = b.querySelector('.th-last');
+    if (t.last) last.textContent = `${t.last.sender === 'admin' ? 'คุณ: ' : t.last.sender === 'system' ? 'ระบบ: ' : ''}${t.last.body}`;
+    b.addEventListener('click', () => openThread(b.dataset.thread));
+  });
+}
+
+function messageItem(m) {
+  const li = document.createElement('li');
+  // หลังบ้าน: ข้อความแอดมินชิดขวา · ลูกค้าชิดซ้าย (ป้าย "ลูกค้า") · ระบบอยู่กลาง
+  li.className = `oc-msg ${m.sender === 'admin' ? 'me' : m.sender === 'customer' ? 'admin' : 'system'}`;
+  if (m.sender === 'customer') {
+    const who = document.createElement('span');
+    who.className = 'oc-who';
+    who.textContent = 'ลูกค้า';
+    li.append(who);
+  }
+  const p = document.createElement('p');
+  p.className = 'oc-text';
+  p.textContent = m.body;
+  const time = document.createElement('time');
+  time.dateTime = m.createdAt;
+  time.textContent = `${thaiTime(m.createdAt)}${m.sender === 'admin' && m.readByCustomerAt ? ' · ลูกค้าอ่านแล้ว' : ''}`;
+  li.append(p, time);
+  return li;
+}
+
+async function openThread(id, { keepInput = false } = {}) {
+  const box = $('#ca-thread');
+  if (!box) return;
+  const draft = keepInput && $('#ca-input') ? $('#ca-input').value : '';
+  const typing = keepInput && document.activeElement === $('#ca-input');
+  chatId = id;
+  document.querySelectorAll('[data-thread]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thread === id)));
+  const r = await guarded(() => api(`/api/admin/orders/${encodeURIComponent(id)}/messages`, { headers: auth() }));
+  if (!r || chatId !== id || !$('#ca-thread')) return;
+  const o = r.order;
+  current.set(o.id, o); // ให้ปุ่มเปลี่ยนสถานะ (runAction) ใช้ได้
+  const acts = actionsFor(o).map(([label, act, kind]) =>
+    `<button type="button" class="act ${kind === 'primary' ? 'primary' : ''}" data-act="${act}" data-id="${esc(o.id)}" ${kind === 'danger' ? 'data-danger' : ''}>${label}</button>`).join('');
+  box.innerHTML = `
+    <div class="ca-head">
+      ${adminIcon(o.gameSlug, o.gameName)}
+      <div class="ca-sum"><h2>${esc(o.id)}</h2>
+        <small>${esc(o.gameName)} · ${esc(o.packageName)} · UID ${esc(playerText(o))} · <b>${baht(o.amount)}</b></small></div>
+      ${badge(o.status)}
+    </div>
+    ${acts ? `<div class="detail-acts">${acts}</div>` : ''}
+    <ol class="oc-list ca-msgs" id="ca-msgs" aria-label="ข้อความในออเดอร์ ${esc(o.id)}"></ol>
+    ${r.canSend || ['completed', 'refunded'].includes(o.status) ? `
+    <form class="ca-form" id="ca-form" novalidate>
+      <div class="quick" role="group" aria-label="ข้อความตอบด่วน">
+        ${QUICK_REPLIES.map((q, i) => `<button type="button" class="act" data-quick="${i}">${esc(q)}</button>`).join('')}
+      </div>
+      <div class="oc-box">
+        <label class="sr-only" for="ca-input">ข้อความตอบลูกค้า</label>
+        <textarea id="ca-input" rows="2" maxlength="500" placeholder="พิมพ์ตอบลูกค้า (Enter ส่ง · Shift+Enter ขึ้นบรรทัด)"></textarea>
+        <button type="submit" class="oc-send" aria-label="ส่งข้อความ">${ICON.send}</button>
+      </div>
+      <div class="oc-meta"><span class="oc-err" id="ca-err" role="alert"></span><span class="oc-count" id="ca-count">0/500</span></div>
+      ${r.state === 'closed' ? '<p class="muted" style="font-size:12px">แชทฝั่งลูกค้าปิดแล้ว (เกิน 7 วันหลังจบออเดอร์) ลูกค้ายังอ่านข้อความใหม่ได้</p>' : ''}
+    </form>` : '<p class="muted">ออเดอร์นี้ยังไม่ได้ชำระเงิน ลูกค้ายังไม่เห็นแชท</p>'}`;
+  const list = $('#ca-msgs');
+  r.messages.forEach((m) => list.append(messageItem(m)));
+  list.scrollTop = list.scrollHeight;
+  const t = chatThreads.find((x) => x.orderId === id);
+  chatSig = t ? `${t.total}:${t.last && t.last.createdAt}` : '';
+  box.querySelectorAll('.detail-acts [data-act]').forEach((b) => b.addEventListener('click', async () => {
+    await runAction(b);
+    openThread(id, { keepInput: true });
+  }));
+  bindReply(id, draft);
+  if (typing) $('#ca-input').focus();
+  // อ่านแล้ว → ตัวนับหาย
+  if (r.messages.some((m) => m.sender === 'customer' && !m.readByAdminAt)) {
+    await guarded(() => api(`/api/admin/orders/${encodeURIComponent(id)}/messages/read`, { method: 'POST', headers: auth(), body: {} }));
+    loadInbox();
+  }
+}
+
+function bindReply(id, draft) {
+  const form = $('#ca-form');
+  if (!form) return;
+  const input = $('#ca-input');
+  const sync = () => ($('#ca-count').textContent = `${[...input.value].length}/500`);
+  input.value = draft;
+  sync();
+  input.addEventListener('input', sync);
+  form.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => {
+    input.value = QUICK_REPLIES[Number(b.dataset.quick)];
+    sync();
+    input.focus();
+  }));
+  const send = async () => {
+    const err = $('#ca-err');
+    err.textContent = '';
+    if (!input.value.trim()) return input.focus();
+    const btn = form.querySelector('.oc-send');
+    btn.disabled = true;
+    await guarded(async () => {
+      try {
+        await api(`/api/admin/orders/${encodeURIComponent(id)}/messages`, { method: 'POST', headers: auth(), body: { body: input.value } });
+      } catch (e) {
+        if (/เข้าสู่ระบบ/.test(e.message)) throw e;
+        err.textContent = e.message;
+        btn.disabled = false;
+        return;
+      }
+      input.value = '';
+      await openThread(id);
+      loadInbox();
+      $('#ca-input')?.focus();
+    });
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    send();
   });
 }
 

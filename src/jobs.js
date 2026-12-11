@@ -329,6 +329,12 @@ async function cleanup() {
   } catch (e) {
     console.error('ล้างงานเก่าไม่สำเร็จ:', e.message);
   }
+  // ข้อความแชทในออเดอร์เก่ากว่า 180 วัน (PDPA)
+  try {
+    await require('./chat').cleanup();
+  } catch (e) {
+    console.error('ล้างข้อความแชทเก่าไม่สำเร็จ:', e.message);
+  }
   // session ที่หมดอายุ และลิงก์ตั้งรหัสใหม่ที่ใช้แล้ว/หมดอายุ
   try {
     await require('./auth/session').cleanup();

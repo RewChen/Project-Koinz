@@ -6,6 +6,7 @@ const store = require('../store');
 const { dataDir } = require('../config');
 
 const AUDIT_MAX = 5000;
+const REDACTED_MESSAGE = '[ข้อความถูกลบตามคำขอลบบัญชี]';
 
 // ---------- รูปเกม: ข้อมูลรูปใน game_covers.json · ไบต์ของรูปเป็นไฟล์ใน <dataDir>/covers/<slug>.bin ----------
 const coverFile = (slug) => path.join(dataDir, 'covers', `${slug}.bin`);
@@ -430,7 +431,14 @@ module.exports = {
     });
   },
   // ลบบัญชี (PDPA): ลบ session/UID/ลิงก์รีเซ็ต, ออเดอร์เก่าไม่ผูกกับ user แล้ว, แถว users เหลือแบบไม่มีข้อมูลส่วนตัว
+  // ข้อความที่ลูกค้าพิมพ์ในแชทของออเดอร์ของบัญชีนี้ → แทนด้วยข้อความว่าถูกลบ (ทำก่อนตัดออเดอร์ออกจากบัญชี)
   async deleteUserAccount(id, now) {
+    const mine = new Set(store.read('orders', []).filter((o) => o.userId === id).map((o) => o.id));
+    if (mine.size) {
+      store.update('order_messages', [], (list) => {
+        for (const m of list) if (m.sender === 'customer' && mine.has(m.orderId)) m.body = REDACTED_MESSAGE;
+      });
+    }
     for (const name of ['sessions', 'saved_players', 'password_resets', 'user_identities']) {
       store.update(name, [], (list) => {
         const keep = list.filter((x) => x.userId !== id);
@@ -471,6 +479,63 @@ module.exports = {
       list.splice(i, 1);
       return true;
     });
+  },
+
+  // ---------- แชทในออเดอร์ ----------
+  // → { message, created } · kind ซ้ำในออเดอร์เดียวกัน (ข้อความระบบครั้งเดียว) → created: false
+  async insertMessage(m) {
+    return store.update('order_messages', [], (list) => {
+      const dup = m.kind && list.find((x) => x.orderId === m.orderId && x.kind === m.kind);
+      if (dup) return { message: dup, created: false };
+      const row = { readByAdminAt: null, readByCustomerAt: null, kind: null, ...m };
+      list.push(row);
+      return { message: structuredClone(row), created: true };
+    });
+  },
+  async listMessages(orderId) {
+    return store.read('order_messages', []).filter((m) => m.orderId === orderId)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  },
+  // side 'customer' = ลูกค้าอ่านข้อความของแอดมิน/ระบบแล้ว · 'admin' = แอดมินอ่านข้อความลูกค้าแล้ว → จำนวนที่เปลี่ยน
+  async markMessagesRead(orderId, side, at) {
+    const field = side === 'admin' ? 'readByAdminAt' : 'readByCustomerAt';
+    return store.update('order_messages', [], (list) => {
+      let n = 0;
+      for (const m of list) {
+        if (m.orderId !== orderId || m[field]) continue;
+        if (side === 'admin' ? m.sender !== 'customer' : m.sender === 'customer') continue;
+        m[field] = at;
+        n++;
+      }
+      return n;
+    });
+  },
+  // หลังบ้าน: ออเดอร์ที่ลูกค้าเคยทัก เรียงตามข้อความล่าสุด
+  async messageInbox(limit = 200) {
+    const byOrder = new Map();
+    for (const m of store.read('order_messages', [])) {
+      const t = byOrder.get(m.orderId) || { orderId: m.orderId, total: 0, unread: 0, fromCustomer: 0, last: null };
+      t.total++;
+      if (m.sender === 'customer') {
+        t.fromCustomer++;
+        if (!m.readByAdminAt) t.unread++;
+      }
+      if (!t.last || Date.parse(m.createdAt) >= Date.parse(t.last.createdAt)) t.last = m;
+      byOrder.set(m.orderId, t);
+    }
+    const orders = new Map(store.read('orders', []).map((o) => [o.id, o]));
+    return [...byOrder.values()]
+      .filter((t) => t.fromCustomer > 0 && orders.has(t.orderId))
+      .sort((a, b) => Date.parse(b.last.createdAt) - Date.parse(a.last.createdAt))
+      .slice(0, limit)
+      .map((t) => ({ order: orders.get(t.orderId), total: t.total, unread: t.unread, last: t.last }));
+  },
+  async deleteMessagesBefore(cutoffIso) {
+    const cut = Date.parse(cutoffIso);
+    const list = store.read('order_messages', []);
+    const keep = list.filter((m) => Date.parse(m.createdAt) >= cut);
+    if (keep.length !== list.length) store.write('order_messages', keep);
+    return list.length - keep.length;
   },
 
   // ---------- ออเดอร์ของสมาชิก ----------

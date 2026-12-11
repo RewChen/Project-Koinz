@@ -2,7 +2,8 @@
 // แก้โดย (เจ้าของร้านเลือก) มือถือย้ายปุ่มขึ้นแถบหัวเป็นไอคอน · จอคอมลอยมุมขวาล่างเหมือนเดิม
 const { test, expect, createOrder, newMember } = require('../fixtures');
 
-const launcherOf = (page) => page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true });
+// ปุ่มแชทลอย (หน้าออเดอร์ที่จ่ายแล้วมีปุ่ม "แชทกับแอดมิน" ใต้การ์ดสถานะอีกปุ่ม — คนละปุ่มกัน)
+const launcherOf = (page) => page.getByRole('button', { name: 'แชทกับแอดมิน', exact: true }).and(page.locator('.chat-launch'));
 
 async function newOrderPage(page, request) {
   const order = await createOrder(request, 'rov', 'rov-1', { uid: '123456789' });

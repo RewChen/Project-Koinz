@@ -13,8 +13,21 @@ const HEADLINE = {
   cancelled: 'ออเดอร์ถูกยกเลิก',
 };
 let cfg = {}, game = null, timer, tick, retry, clockOffset = 0, lastKey, currentStatus, live;
+// แชทในออเดอร์: เปิดเมื่อแจ้งโอน/จ่ายแล้ว (ตรงกับเซิร์ฟเวอร์) · รอจ่าย/หมดเวลา/ยกเลิก → ติดต่อ LINE/Discord แทน
+const CHAT_STATUSES = ['paid_pending_review', 'paid', 'processing', 'completed', 'refund_needed', 'refunded'];
+let chat = null;
+const hasChat = (o) => CHAT_STATUSES.includes(o.status) && typeof createOrderChat === 'function';
+// ปุ่มแชทลอย (chat-button.js) เปิดแชทในออเดอร์แทน เมื่อหน้านี้มีแชท
+window.koinzOrderChat = { available: () => !!(chat && chat.el.isConnected), open: () => chat && chat.open() };
 
 const lineUrl = () => (/^https?:\/\//.test(cfg.shopLineUrl || '') ? cfg.shopLineUrl : '');
+const discordUrl = () => httpsOnly(cfg.shop && cfg.shop.discordUrl);
+const discordBtn = () => (discordUrl() ? `<a class="btn btn-white" href="${esc(discordUrl())}" target="_blank" rel="noopener">${ICON.community(18)}Discord ร้าน</a>` : '');
+// มีแชท: คอมแบ่งเป็น 2 คอลัมน์ (สถานะ | แชท) · มือถือปุ่ม "แชทกับแอดมิน" ใต้การ์ดสถานะ แล้วเปิดเป็นแผงเต็มจอ
+const withChat = (o, screen) => (hasChat(o)
+  ? `<div class="order-split">${screen}<aside class="chat-col" id="chat-slot" aria-label="แชทกับแอดมิน"></aside></div>`
+  : screen);
+const chatOpenSlot = (o) => (hasChat(o) ? '<div class="oc-open-slot"></div>' : '');
 const againHref = (o) => './?game=' + encodeURIComponent(o.gameSlug);
 const ref = (o) => `<span class="order-ref">ออเดอร์ ${esc(o.id)}</span>`;
 const logo = '<a class="logo" href="./"><span data-shop>Koinz</span></a>';
@@ -239,11 +252,13 @@ function statusHtml(o) {
         ${nickHtml(o)}
       </section>
       <section class="timeline-card" aria-label="ขั้นตอนออเดอร์"><ol class="timeline">${statusSteps(o)}</ol></section>
+      ${chatOpenSlot(o)}
       <div class="spacer"></div>
       <section class="o-bottom">
         <p class="o-note">${FINAL.includes(o.status) ? 'ขอบคุณที่ใช้บริการ' : 'หน้านี้อัปเดตเอง ไม่ต้องรีเฟรช'}</p>
         <a class="btn btn-red" href="${againHref(o)}">เติมเกมอีกครั้ง</a>
         ${line ? `<a class="btn btn-white" href="${esc(line)}" target="_blank" rel="noopener">ติดต่อร้านทาง LINE</a>` : ''}
+        ${hasChat(o) ? '' : discordBtn()}
       </section>
     </div>`;
 }
@@ -279,6 +294,7 @@ function refundHtml(o) {
         <div class="kv"><span>ยอดที่จ่าย</span><span><b>${amount}</b></span></div>
       </section>
       <section class="timeline-card" aria-label="ขั้นตอนออเดอร์"><ol class="timeline">${steps.map(stepRow).join('')}</ol></section>
+      ${chatOpenSlot(o)}
       <div class="spacer"></div>
       <section class="o-bottom">
         ${line ? `<a class="btn btn-red" href="${esc(line)}" target="_blank" rel="noopener">ติดต่อร้านทาง LINE</a>` : ''}
@@ -301,14 +317,34 @@ function render(o) {
     $('#app').innerHTML = expiredHtml(o);
     bindExpired(o);
   } else if (v === 'refund') {
-    $('#app').innerHTML = refundHtml(o);
+    $('#app').innerHTML = withChat(o, refundHtml(o));
   } else {
-    $('#app').innerHTML = statusHtml(o);
+    $('#app').innerHTML = withChat(o, statusHtml(o));
     const level = game ? pileLevel(game.packages, o.packageId) : 4;
     renderPile($('#pile'), level, o.packageName);
   }
+  placeChat(o);
   if (cfg.shopName) document.querySelectorAll('[data-shop]').forEach((el) => (el.textContent = cfg.shopName));
 }
+
+// แชทเป็น element เดิมตลอด (ย้ายไปช่องใหม่หลังวาดหน้า) — ข้อความที่พิมพ์ค้างและตำแหน่งเลื่อนไม่หาย
+function placeChat(o) {
+  const slot = $('#chat-slot');
+  if (!slot || !hasChat(o)) return;
+  chat = chat || createOrderChat({ orderId: id, token: t });
+  chat.setGame({ name: o.gameName, ...(game && game.slug === o.gameSlug ? game : {}) });
+  slot.append(chat.el);
+  $('.oc-open-slot').append(chat.opener);
+}
+
+async function loadChat() {
+  if (!chat || !chat.el.isConnected) return;
+  try {
+    await chat.load();
+  } catch { /* เน็ตหลุด — รอบหน้าดึงใหม่ */ }
+}
+// แชทยังเปิดอยู่ = ต้องฟังข้อความใหม่ต่อ แม้ออเดอร์จบแล้ว (ภายใน 7 วัน)
+const chatLive = () => !!(chat && chat.el.isConnected && chat.state.canSend);
 
 async function load() {
   clearTimeout(retry);
@@ -320,8 +356,13 @@ async function load() {
     if (o.serverTime) clockOffset = Date.parse(o.serverTime) - Date.now();
     // วาดใหม่เมื่อสถานะเปลี่ยนเท่านั้น (กันช่อง LINE ที่กำลังพิมพ์หาย)
     const key = o.status + (o.qr ? ':qr' : '');
-    if (key !== lastKey) { lastKey = key; render(o); }
-    if (FINAL.includes(o.status)) stopUpdates();
+    if (key !== lastKey) {
+      const first = !lastKey;
+      lastKey = key;
+      render(o);
+      if (first || (chat && chat.state.state === 'loading')) await loadChat();
+    }
+    if (FINAL.includes(o.status) && !chatLive()) stopUpdates();
     return o;
   } catch (e) {
     // เน็ตหลุด/เซิร์ฟเวอร์ล่มชั่วคราว: หน้าที่วาดไว้แล้ว (QR, สถานะ) ต้องอยู่ต่อ แล้วลองใหม่เอง
@@ -351,11 +392,16 @@ function startUpdates() {
     const { status } = JSON.parse(e.data);
     if (status !== currentStatus) load();
   });
+  live.addEventListener('message', (e) => {
+    if (chat) chat.push(JSON.parse(e.data));
+  });
+  // หลุด → ถอยไป poll ทุก 10 วินาที และดึงข้อความแชททั้งชุดใหม่ทุกรอบ (ข้อความระหว่างหลุดไม่หาย)
   live.onerror = () => {
     stopUpdates();
-    load();
-    timer = setInterval(load, 10000);
+    const poll = () => load().then(loadChat);
+    poll();
+    timer = setInterval(poll, 10000);
   };
 }
 
-load().then((o) => { if (o && !FINAL.includes(o.status)) startUpdates(); });
+load().then((o) => { if (o && (!FINAL.includes(o.status) || chatLive())) startUpdates(); });

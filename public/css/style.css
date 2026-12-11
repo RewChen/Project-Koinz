@@ -1102,6 +1102,11 @@ a.contact-card:hover { color: var(--ink); background: var(--row-hi); }
 .chat-line { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; padding: 0 14px; border: 1px solid var(--green-fill); border-radius: 999px; background: var(--green-fill); color: var(--on-dark); font-size: 13px; font-weight: 600; text-decoration: none; }
 .chat-line:hover { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
 .chat-line svg { width: 16px; height: 16px; }
+.chat-discord {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none;
+}
+.chat-discord:hover { border-color: var(--ink); color: var(--ink); }
 @media (max-width: 899px) {
   .chat-widget { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
   .chat-launch { min-height: 50px; padding: 0 15px; }
@@ -1302,3 +1307,118 @@ body.hd-locked { overflow: hidden; }
 .btn-social:hover { border-color: var(--ink); color: var(--ink); }
 .social-note { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); text-align: center; }
 .social-note a { color: var(--ink-2); }
+
+/* =====================================================================
+   แชทในออเดอร์ (order-chat.js) — ORDER_CHAT_SPEC Part A
+   มือถือ: ปุ่มใต้การ์ดสถานะ → แผงเต็มจอ · คอม: คอลัมน์ขวา
+   บับเบิล: ลูกค้าขวา (ink) · แอดมินซ้าย (การ์ด + ป้าย "แอดมิน") · ระบบกลาง ตัวเล็กสี muted
+   ===================================================================== */
+.oc-open-slot { margin-top: 10px; }
+.oc-open { width: 100%; }
+.oc-badge {
+  min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; display: inline-grid; place-items: center;
+  background: var(--red); color: var(--on-dark); font-size: 12px; font-weight: 700; line-height: 1;
+}
+.ochat { display: none; flex-direction: column; background: var(--paper); color: var(--ink); }
+.ochat.open {
+  display: flex; position: fixed; inset: 0; z-index: 60;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.oc-head { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+.oc-title { flex: 1; min-width: 0; }
+.oc-title h2 { font-size: 16px; }
+.oc-title small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.oc-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); }
+.oc-close:hover { background: var(--row-hi); }
+.oc-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.oc-list { list-style: none; display: flex; flex-direction: column; gap: 10px; padding: 16px; margin: 0; }
+.oc-msg { display: flex; flex-direction: column; max-width: 82%; }
+.oc-text { padding: 9px 14px; border-radius: 18px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.oc-msg time { margin-top: 3px; font-size: 11px; color: var(--muted); }
+.oc-msg.me { align-self: flex-end; align-items: flex-end; }
+.oc-msg.me .oc-text { background: var(--ink); color: var(--on-ink); border-bottom-right-radius: 6px; }
+.oc-msg.admin { align-self: flex-start; align-items: flex-start; }
+.oc-msg.admin .oc-text { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.oc-who { margin-bottom: 3px; padding: 1px 8px; border-radius: 999px; background: var(--line-soft); color: var(--ink-2); font-size: 11px; font-weight: 600; }
+.oc-msg.system { align-self: center; align-items: center; max-width: 92%; text-align: center; }
+.oc-msg.system .oc-text { padding: 2px 6px; font-size: 12px; color: var(--muted); }
+.oc-msg.system time { margin-top: 0; }
+.oc-empty { padding: 24px 8px; font-size: 13px; color: var(--muted); }
+.oc-new {
+  position: sticky; bottom: 10px; left: 50%; transform: translateX(-50%); display: block; min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 600;
+}
+.oc-form { padding: 8px 12px 12px; background: var(--card); border-top: 1px solid var(--line); }
+.oc-warn { margin: 0 4px 6px; font-size: 12px; color: var(--muted); }
+.oc-box {
+  display: flex; align-items: flex-end; gap: 6px; min-height: 48px; padding: 4px 4px 4px 18px;
+  border: 1px solid var(--line); border-radius: 24px; background: var(--card);
+}
+.oc-box:focus-within { border-color: var(--ink); outline: 3px solid var(--ink); outline-offset: 2px; }
+.oc-box textarea {
+  flex: 1; min-width: 0; min-height: 38px; max-height: 132px; padding: 9px 0; border: 0; border-radius: 0; outline: 0; resize: none;
+  background: transparent; font: inherit; font-size: 15px; line-height: 1.4;
+}
+/* หลังบ้าน: .panel textarea (ช่อง JSON) เป็นฟอนต์ mono สูง 460px — ช่องตอบแชทไม่ใช่ */
+.panel .oc-box textarea { width: auto; min-height: 44px; margin: 0; padding: 10px 0; }
+.oc-send {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%;
+  background: var(--ink); color: var(--on-ink);
+}
+.oc-send:hover { background: var(--ink-hover); }
+.oc-send:disabled { background: var(--disabled); cursor: not-allowed; }
+.oc-meta { display: flex; justify-content: space-between; gap: 8px; margin: 4px 6px 0; font-size: 12px; }
+.oc-count { color: var(--muted); margin-left: auto; }
+.oc-err { color: var(--red-ink); }
+.oc-closed { padding: 14px 16px 16px; background: var(--card); border-top: 1px solid var(--line); font-size: 14px; }
+.oc-links { display: grid; gap: 8px; margin-top: 10px; }
+
+@media (min-width: 900px) {
+  .oc-open-slot { display: none; }
+  /* สถานะ | แชท */
+  .order-split {
+    display: grid; grid-template-columns: minmax(0, 560px) minmax(340px, 420px); gap: 40px;
+    justify-content: center; align-items: start;
+  }
+  .order-split > .narrow { margin: 0; }
+  .chat-col { position: sticky; top: 24px; padding-top: 22px; }
+  .ochat, .ochat.open {
+    display: flex; position: static; height: calc(100vh - 70px); height: calc(100dvh - 70px); max-height: 760px; min-height: 480px;
+    border: 1px solid var(--line); border-radius: 24px; overflow: hidden;
+  }
+  .oc-close { display: none; }
+}
+
+/* ---------- หลังบ้าน: แท็บแชท ---------- */
+.tab-count {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px;
+  border-radius: 999px; background: var(--red); color: var(--on-dark); font-size: 11px; font-weight: 700; line-height: 1;
+}
+.chat-admin { display: grid; gap: 16px; }
+.threads { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.thread {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--line-soft); border-radius: 18px; background: var(--card); color: var(--ink);
+}
+.thread:hover { background: var(--row-hi); }
+.thread[aria-pressed="true"] { border-color: var(--ink); }
+.th-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.th-text small, .th-side small { font-size: 12px; color: var(--muted); }
+.th-last { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-side { display: grid; justify-items: end; gap: 4px; flex: none; }
+.th-unread {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--red); color: var(--on-dark); font-size: 12px; font-weight: 700;
+}
+.ca-thread { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ca-head { display: flex; align-items: center; gap: 10px; }
+.ca-sum { flex: 1; min-width: 0; }
+.ca-sum small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ca-msgs { max-height: 60vh; overflow-y: auto; padding: 12px; border-radius: 18px; background: var(--paper); }
+.ca-form { display: grid; gap: 8px; }
+.ca-form .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-form .quick .act { min-height: 44px; padding: 0 14px; font-size: 13px; text-align: left; }
+@media (min-width: 900px) {
+  .chat-admin { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: start; }
+  .ca-list { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
