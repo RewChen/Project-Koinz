@@ -39,7 +39,7 @@ const VIEWS = [
     url: async ({ request }) => orderUrl(await newOrder(request)),
   },
   {
-    name: 'order-status', ready: '.timeline', mask: ['.order-ref', 'time'],
+    name: 'order-status', ready: '.timeline', mask: ['.order-ref', 'time', '.oc-title small'],
     url: async ({ request }) => {
       const o = await newOrder(request);
       expect((await request.post(`/api/orders/${o.id}/notify`, { data: { t: o.token } })).status()).toBe(200);
@@ -56,7 +56,7 @@ const VIEWS = [
     },
   },
   {
-    name: 'order-refund', ready: '.refund-hero', mask: ['.order-ref', 'time'],
+    name: 'order-refund', ready: '.refund-hero', mask: ['.order-ref', 'time', '.oc-title small'],
     url: async ({ request }) => {
       await mock.mode('fail');
       const o = await newOrder(request);

@@ -27,6 +27,12 @@ const httpsUrl = (v) => {
 
 const DEFAULT_ADMIN_PASSWORD = 'admin1234';
 
+// ลิงก์เชิญ Discord ของร้าน: เฉพาะ https://discord.gg/<code> หรือ https://discord.com/invite/<code> — อื่น ๆ = ไม่แสดง
+const discordInvite = (v) => {
+  const m = /^https:\/\/(discord\.gg\/|(?:www\.)?discord\.com\/invite\/)([A-Za-z0-9-]{2,32})\/?$/.exec(str(v));
+  return m ? `https://${m[1].replace(/^www\./, '')}${m[2]}` : '';
+};
+
 // เบอร์โทรร้าน: ตัวเลข เว้นวรรค ขีด เท่านั้น และตัดแล้วต้องเป็นเบอร์ไทย 9–10 หลัก — ผิดรูปแบบ = ไม่แสดง
 const thaiPhone = (v) => {
   const s = str(v);
@@ -53,6 +59,7 @@ const config = {
   shopLineId: str(env.SHOP_LINE_ID).slice(0, 60),
   shopFacebookUrl: httpsUrl(env.SHOP_FACEBOOK_URL),
   shopFacebookName: str(env.SHOP_FACEBOOK_NAME).slice(0, 100),
+  shopDiscordUrl: discordInvite(env.SHOP_DISCORD_URL),
   shopHours: str(env.SHOP_HOURS).slice(0, 100),
   shopPhone: thaiPhone(env.SHOP_PHONE),
   shopLegalName: str(env.SHOP_LEGAL_NAME).slice(0, 150),

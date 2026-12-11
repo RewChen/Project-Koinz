@@ -198,6 +198,20 @@ function rowToReset(r) {
   };
 }
 
+function rowToMessage(m) {
+  return {
+    id: m.id,
+    orderId: m.order_id,
+    sender: m.sender,
+    body: m.body,
+    kind: m.kind,
+    createdAt: iso(m.created_at),
+    readByAdminAt: iso(m.read_by_admin_at),
+    readByCustomerAt: iso(m.read_by_customer_at),
+  };
+}
+const REDACTED_MESSAGE = '[ข้อความถูกลบตามคำขอลบบัญชี]';
+
 // ฟิลด์ของออเดอร์ที่แก้ผ่าน transition ได้ → ชื่อคอลัมน์
 const ORDER_COLUMNS = {
   status: 'status',
@@ -305,6 +319,8 @@ function createPgRepo(connectionString) {
   }
 
   async function replaceGamesWith(db, games) {
+    // รูปของเกมที่ถูกลบออก → ลบด้วย (เกมที่ยังอยู่: FK แบบ deferred ตรวจตอน commit หลังใส่เกมกลับแล้ว)
+    await db.query('DELETE FROM game_covers WHERE slug <> ALL($1::text[])', [games.map((g) => g.slug)]);
     await db.query('DELETE FROM packages');
     await db.query('DELETE FROM games');
     for (const [gi, g] of games.entries()) {
@@ -352,6 +368,30 @@ function createPgRepo(connectionString) {
     },
     async replaceGames(games) {
       await tx((c) => replaceGamesWith(c, games));
+    },
+
+    // ---------- รูปเกม ----------
+    async listGameCovers() {
+      const r = await pool.query(
+        'SELECT slug, mime, sha256, octet_length(data) AS size, updated_at FROM game_covers ORDER BY slug'
+      );
+      return r.rows.map((c) => ({ slug: c.slug, mime: c.mime, size: Number(c.size), sha256: c.sha256, updatedAt: iso(c.updated_at) }));
+    },
+    async getGameCover(slug) {
+      const r = await pool.query('SELECT * FROM game_covers WHERE slug = $1', [slug]);
+      const c = r.rows[0];
+      return c ? { slug: c.slug, mime: c.mime, size: c.data.length, sha256: c.sha256, updatedAt: iso(c.updated_at), data: c.data } : null;
+    },
+    async putGameCover({ slug, mime, sha256, updatedAt, data }) {
+      await pool.query(
+        `INSERT INTO game_covers (slug, mime, data, sha256, updated_at) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (slug) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, sha256 = EXCLUDED.sha256,
+           updated_at = EXCLUDED.updated_at`,
+        [slug, mime, data, sha256, updatedAt]
+      );
+    },
+    async deleteGameCover(slug) {
+      return (await pool.query('DELETE FROM game_covers WHERE slug = $1', [slug])).rowCount > 0;
     },
 
     // ---------- ออเดอร์ ----------
@@ -649,6 +689,12 @@ function createPgRepo(connectionString) {
     },
     async deleteUserAccount(id, now) {
       await tx(async (c) => {
+        // ข้อความที่ลูกค้าพิมพ์ในแชทของออเดอร์ของบัญชีนี้ → แทนด้วยข้อความว่าถูกลบ (ก่อนตัดออเดอร์ออกจากบัญชี)
+        await c.query(
+          `UPDATE order_messages SET body = $2
+           WHERE sender = 'customer' AND order_id IN (SELECT id FROM orders WHERE user_id = $1)`,
+          [id, REDACTED_MESSAGE]
+        );
         await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
         await c.query('DELETE FROM saved_players WHERE user_id = $1', [id]);
         await c.query('DELETE FROM password_resets WHERE user_id = $1', [id]);
@@ -681,6 +727,57 @@ function createPgRepo(connectionString) {
     async deleteSavedPlayer(userId, gameSlug) {
       const r = await pool.query('DELETE FROM saved_players WHERE user_id = $1 AND game_slug = $2', [userId, gameSlug]);
       return r.rowCount > 0;
+    },
+
+    // ---------- แชทในออเดอร์ ----------
+    async insertMessage(m) {
+      const r = await pool.query(
+        `INSERT INTO order_messages (id, order_id, sender, body, kind, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (order_id, kind) WHERE kind IS NOT NULL DO NOTHING RETURNING *`,
+        [m.id, m.orderId, m.sender, m.body, m.kind ?? null, m.createdAt]
+      );
+      if (r.rows.length) return { message: rowToMessage(r.rows[0]), created: true };
+      const dup = await pool.query('SELECT * FROM order_messages WHERE order_id = $1 AND kind = $2', [m.orderId, m.kind]);
+      return { message: rowToMessage(dup.rows[0]), created: false };
+    },
+    async listMessages(orderId) {
+      const r = await pool.query('SELECT * FROM order_messages WHERE order_id = $1 ORDER BY created_at, id', [orderId]);
+      return r.rows.map(rowToMessage);
+    },
+    async markMessagesRead(orderId, side, at) {
+      const r = side === 'admin'
+        ? await pool.query(
+          `UPDATE order_messages SET read_by_admin_at = $2
+           WHERE order_id = $1 AND sender = 'customer' AND read_by_admin_at IS NULL`, [orderId, at])
+        : await pool.query(
+          `UPDATE order_messages SET read_by_customer_at = $2
+           WHERE order_id = $1 AND sender <> 'customer' AND read_by_customer_at IS NULL`, [orderId, at]);
+      return r.rowCount;
+    },
+    async messageInbox(limit = 200) {
+      const r = await pool.query(
+        `WITH t AS (
+           SELECT order_id, count(*)::int AS total,
+             count(*) FILTER (WHERE sender = 'customer' AND read_by_admin_at IS NULL)::int AS unread,
+             count(*) FILTER (WHERE sender = 'customer')::int AS from_customer,
+             max(created_at) AS last_at
+           FROM order_messages GROUP BY order_id)
+         SELECT t.*, m.id AS m_id FROM t
+         JOIN LATERAL (SELECT id FROM order_messages x WHERE x.order_id = t.order_id ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
+         WHERE t.from_customer > 0
+         ORDER BY t.last_at DESC LIMIT $1`,
+        [limit]
+      );
+      if (!r.rows.length) return [];
+      const ids = r.rows.map((x) => x.order_id);
+      const orders = new Map((await pool.query(`${ORDER_SELECT} WHERE o.id = ANY($1)`, [ids])).rows.map((o) => [o.id, rowToOrder(o)]));
+      const last = new Map((await pool.query('SELECT * FROM order_messages WHERE id = ANY($1)', [r.rows.map((x) => x.m_id)]))
+        .rows.map((m) => [m.order_id, rowToMessage(m)]));
+      return r.rows.filter((x) => orders.has(x.order_id))
+        .map((x) => ({ order: orders.get(x.order_id), total: x.total, unread: x.unread, last: last.get(x.order_id) }));
+    },
+    async deleteMessagesBefore(cutoffIso) {
+      return (await pool.query('DELETE FROM order_messages WHERE created_at < $1', [cutoffIso])).rowCount;
     },
 
     // ---------- ออเดอร์ของสมาชิก ----------

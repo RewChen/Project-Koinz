@@ -36,6 +36,7 @@ services:
       SHOP_FACEBOOK_URL: https://facebook.com/koinz.e2e.test
       SHOP_FACEBOOK_NAME: KOINZ E2E
       SHOP_PHONE: "081-234-5678" # เบอร์ปลอม
+      SHOP_DISCORD_URL: https://discord.gg/e2etest # ลิงก์ปลอม
     ports:
       - "127.0.0.1:${E2E_APP_PORT:-3100}:3000"
     depends_on: &app-depends

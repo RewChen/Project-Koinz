@@ -37,7 +37,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
     try {
       const { shop } = (await s.req('GET', '/api/config')).body;
       assert.deepEqual(shop, {
-        name: 'Koinz', lineId: '', lineUrl: '', facebookUrl: '', facebookName: '', phone: '', hours: '', legalName: '', dbdId: '',
+        name: 'Koinz', lineId: '', lineUrl: '', facebookUrl: '', facebookName: '', discordUrl: '', phone: '', hours: '', legalName: '', dbdId: '',
         fulfillTargetMinutes: 15, refundHours: 24, stuckOrderHours: 1, termsVersion: '2026-11',
       });
     } finally {
@@ -51,6 +51,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
       SHOP_LINE_URL: 'https://line.me/ti/p/~deworldr',
       SHOP_FACEBOOK_URL: 'https://www.facebook.com/profile.php?id=61596943354373',
       SHOP_FACEBOOK_NAME: 'Koinz เติมเกม',
+      SHOP_DISCORD_URL: 'https://discord.gg/koinz',
       SHOP_HOURS: '09:00–22:00 น.',
       SHOP_PHONE: '081-234-5678',
       SHOP_LEGAL_NAME: 'ร้าน Koinz',
@@ -68,6 +69,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
         lineUrl: 'https://line.me/ti/p/~deworldr',
         facebookUrl: 'https://www.facebook.com/profile.php?id=61596943354373',
         facebookName: 'Koinz เติมเกม',
+        discordUrl: 'https://discord.gg/koinz',
         phone: '081-234-5678',
         hours: '09:00–22:00 น.',
         legalName: 'ร้าน Koinz',
@@ -116,7 +118,7 @@ describe('ข้อมูลร้าน Phase 1 — env → /api/config', () =>
         'promptPayName', 'shop', 'shopLineUrl', 'shopName', 'siteBanner', 'socialLogin', 'topupLimits', 'topupMethods',
       ]);
       assert.deepEqual(Object.keys(r.body.shop).sort(), [
-        'dbdId', 'facebookName', 'facebookUrl', 'fulfillTargetMinutes', 'hours', 'legalName', 'lineId', 'lineUrl',
+        'dbdId', 'discordUrl', 'facebookName', 'facebookUrl', 'fulfillTargetMinutes', 'hours', 'legalName', 'lineId', 'lineUrl',
         'name', 'phone', 'refundHours', 'stuckOrderHours', 'termsVersion',
       ]);
       for (const [k, v] of Object.entries(secrets)) {

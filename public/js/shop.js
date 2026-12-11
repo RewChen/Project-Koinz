@@ -15,7 +15,7 @@ const fieldId = (f) => 'f-' + f.name;
 // ---------- ชิปเลือกเกม ----------
 // การ์ดเกม: รูปปก (games.json → cover) · ไม่มีรูปหรือโหลดไม่ได้ = ตัวอักษรบนสีของเกม
 const coverHtml = (g) => `<span class="cover" style="--c:${esc(g.color)}" aria-hidden="true"><b>${esc(g.initial)}</b>${
-  g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
+  g.cover ? `<img src="${esc(coverUrl(g.cover))}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
 
 function renderChips() {
   $('#games').innerHTML = '<h2 class="games-title">เลือกเกม</h2><div class="game-row">' + games.map((g) => `
@@ -30,7 +30,6 @@ function renderChips() {
         <span class="gname">${esc(g.name)}</span>
         <small class="soon-tag">เร็ว ๆ นี้</small>
       </button>`).join('')}</div>` : '');
-  document.querySelectorAll('#games .cover img').forEach((img) => img.addEventListener('error', () => img.remove()));
   document.querySelectorAll('.chip[data-slug]').forEach((b) => b.addEventListener('click', () => selectGame(b.dataset.slug, true)));
 }
 
@@ -72,6 +71,7 @@ async function selectGame(slug, userAction) {
 function renderGame() {
   document.title = `เติม ${game.name} — Koinz`;
   $('#title').textContent = `เติม ${game.name}`;
+  $('#title-icon').innerHTML = gameIcon(game, 48);
   // หน่วยภาษาอังกฤษ (เช่น Genesis Crystals) เว้นวรรคให้อ่านง่าย
   const unit = game.currency || 'แพ็กเกจ';
   $('#packs-title').textContent = `เลือกจำนวน${/^[A-Za-z0-9]/.test(unit) ? ' ' : ''}${unit}`;
@@ -97,6 +97,7 @@ function updateSelection() {
   const label = selected ? selected.name : '';
   renderPile($('#pile'), selected ? pileLevel(game.packages, selected.id) : 1, label);
   $('#summary').textContent = selected ? `${selected.name} · ${game.name}` : 'ยังไม่ได้เลือกแพ็กเกจ';
+  $('#sum-icon').innerHTML = gameIcon(game, 40);
   $('#total').textContent = baht(selected ? selected.price : 0);
   renderPayWith();
 }

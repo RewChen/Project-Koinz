@@ -23,6 +23,7 @@ const BASE_ENV = {
   SHOP_LINE_ID: '',
   SHOP_FACEBOOK_URL: '',
   SHOP_FACEBOOK_NAME: '',
+  SHOP_DISCORD_URL: '',
   SHOP_HOURS: '',
   SHOP_LEGAL_NAME: '',
   SHOP_DBD_ID: '',

@@ -48,6 +48,9 @@ const ICON = (() => {
     // โลโก้ผู้ให้บริการ (สีตามแบรนด์ — ใช้บนปุ่มเข้าสู่ระบบเท่านั้น)
     google: '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>',
     facebook: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.3 19.5v-6.2h2.1l.3-2.4h-2.4V9.3c0-.7.2-1.2 1.2-1.2h1.3V6c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3v1.8H8.6v2.4h2.1v6.2z"/></svg>',
+    // ชุมชนแชทของร้าน (Discord) — ลูกโป่งแชทสองอันซ้อน วาดเอง ไม่ใช้โลโก้ของแพลตฟอร์ม
+    community: (s = 20) => svg(s, 1.8, '<path d="M15 9.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1v3l3.5-3H11"/><path d="M13 11h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1v2.5L15 19h-2a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"/>'),
+    send: svg(20, 2, '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>'),
     link: svg(18, 1.9,'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   };
 })();
@@ -186,6 +189,46 @@ const loginHref = (page = 'login.html', next = location.pathname + location.sear
 // ลิงก์หน้าออเดอร์ — ไม่ส่ง token = เปิดด้วย session ของเจ้าของออเดอร์
 const orderPageHref = (id, token) =>
   `order.html?id=${encodeURIComponent(id)}${token ? `&t=${encodeURIComponent(token)}` : ''}`;
+
+// ---------- รูปเกม ----------
+// cover มาจาก /api/games: ไฟล์ใน public/img/games/ (relative ใช้ได้ทุกที่) หรือรูปที่แอดมินอัปโหลด img/games/<slug>?v=…
+// ที่เซิร์ฟเวอร์เสิร์ฟจากฐานข้อมูล → หน้าเว็บบน GitHub Pages (KOINZ_API เป็นโดเมนอื่น) ต้องโหลดจากเซิร์ฟเวอร์ API
+const coverUrl = (cover) => {
+  const c = String(cover || '');
+  return c && window.KOINZ_API && /^img\/games\/[a-z0-9-]+\?v=/.test(c) ? apiUrl('/' + c) : c;
+};
+
+// ไอคอนเกมเล็ก ๆ: รูป (ถ้ามี) ทับตัวอักษรบนสีเกม — รูปไม่มี/โหลดไม่ได้ก็ยังเห็นตัวอักษร
+//   game = { name, color, initial, cover } (ไม่ครบก็ได้ — ใช้ตัวแรกของชื่อ)
+//   alt: true = รูปสื่อความหมาย (alt = ชื่อเกม) · false (ค่าเริ่มต้น) = มีชื่อเกมเป็นข้อความอยู่ข้างกันแล้ว (alt="")
+//   round: วงกลม (ค่าเริ่มต้นสี่เหลี่ยมมุมโค้ง)
+function gameIcon(game, size = 32, { alt = false, round = false, cls = '' } = {}) {
+  const g = game || {};
+  const name = String(g.name || '');
+  const initial = String(g.initial || name.trim().charAt(0) || '?').toUpperCase();
+  const src = coverUrl(g.cover);
+  const color = /^#[0-9A-Fa-f]{3,8}$/.test(g.color || '') ? g.color : '';
+  const label = alt && !src ? ` role="img" aria-label="${esc(name)}"` : alt ? '' : ' aria-hidden="true"';
+  // size 0 = ให้ CSS กำหนดขนาด (--s) เอง เช่น ขนาดต่างกันระหว่างมือถือกับคอม
+  const style = [size ? `--s:${Number(size)}px` : '', color ? `--c:${color}` : ''].filter(Boolean).join(';');
+  return `<span class="gicon${round ? ' round' : ''}${cls ? ' ' + esc(cls) : ''}"${style ? ` style="${style}"` : ''}${label}>`
+    + `<b aria-hidden="true">${esc(initial)}</b>`
+    + (src ? `<img src="${esc(src)}" alt="${alt ? esc(name) : ''}" loading="lazy" decoding="async">` : '')
+    + '</span>';
+}
+
+// รูปเกมโหลดไม่ได้ (ทุกหน้า รวมรูปที่วาดทีหลัง) → เอารูปออก เหลือตัวอักษรบนสีเกม · CSP ห้าม onerror= จึงดักที่ document
+// (เช็คก่อนเพราะเทสบางชุดรันไฟล์นี้กับ DOM จำลองที่ไม่มี addEventListener)
+if (typeof document.addEventListener === 'function') document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.closest('.gicon, .cover')) return;
+  const box = img.closest('.gicon');
+  if (box && img.alt) {
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', img.alt);
+  }
+  img.remove();
+}, true);
 
 // เก็บออเดอร์ของ guest ไว้ในเครื่อง เพื่อกลับมาดูสถานะได้ (ออเดอร์ของสมาชิกอยู่ในบัญชี ไม่เก็บที่นี่)
 const myOrders = {
