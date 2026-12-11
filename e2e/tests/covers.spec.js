@@ -87,6 +87,7 @@ test.describe.serial('รูปเกม', () => {
   });
 
   test('C2 หน้าออเดอร์ทุกสถานะ: รอจ่าย · หมดเวลา · กำลังเติม · เติมไม่สำเร็จ', async ({ page, request }) => {
+    await putCover(request, 'rov', [200, 40, 60]);
     const desktop = page.viewportSize().width >= 900;
     let o = await newOrder(request);
     await page.goto(orderUrl(o));
@@ -120,7 +121,9 @@ test.describe.serial('รูปเกม', () => {
     await shot(page.locator('.info-card .kv').first(), 'cover-order-refund');
   });
 
-  test('C2 ออเดอร์ของฉันในหน้าบัญชี', async ({ page }) => {
+  // ใส่รูปเองทุกเทสหลัง C1: เทสก่อนหน้าล้ม → Playwright เริ่ม worker ใหม่ → afterAll ลบรูปไปแล้ว
+  test('C2 ออเดอร์ของฉันในหน้าบัญชี', async ({ page, request }) => {
+    await putCover(request, 'rov', [200, 40, 60]);
     await newMember(page);
     const r = await inPage(page, 'api/orders', { gameSlug: 'rov', packageId: 'rov-1', playerInputs: { uid: UID } });
     expect(r.status).toBe(201);
@@ -131,6 +134,7 @@ test.describe.serial('รูปเกม', () => {
   });
 
   test('C2 รายการออเดอร์และรายละเอียดในหลังบ้าน', async ({ context, request }) => {
+    await putCover(request, 'rov', [200, 40, 60]);
     const o = await newOrder(request);
     const admin = await openAdmin(context);
     await admin.locator('.filter', { hasText: 'ทั้งหมด' }).click();
